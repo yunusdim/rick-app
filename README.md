@@ -9,13 +9,21 @@ El entorno arma el turno. El modelo solo genera texto. Cada quien trae su propia
 
 Al abrir pide el **motor** y la **API key**. xAI, OpenAI, Anthropic, OpenRouter, Groq, Mistral, Gemini, o un endpoint OpenAI-compatible (`https://host/v1`). Queda en *tu* navegador. No gasta la cuota de nadie más.
 
+Los cinco motores de RICK v9 PC vienen listos: Luna y Sol (OpenAI), Grok (xAI), Qwen 3.5 9b y 35b (OpenRouter). La clave se guarda por proveedor.
+
 Si el motor es como Grok, hay chat y voz. Si no, solo lo que ese motor trae. No se finge una voz.
 
 ## Qué es
 
 Una mesa. Identidad global, ejes de trabajo, canon verbatim, paquete de trece bloques con estatus epistémico. Anti-invención. Chequeo léxico, sin juez-LLM. `/olvidar` con confirmación y respaldo.
 
-El documento de hábitat vive adentro: Canon → hábitat. Con ese texto se puede reconstruir la física.
+El hábitat vive adentro: Canon → hábitat. Dice dónde está el modelo y qué puede afirmar. El diseño completo está en el [informe](https://doi.org/10.5281/zenodo.22654842).
+
+Hasta `647a4af` ese hábitat llevaba además el texto de reconstrucción (5.909 bytes en cada turno), que es lo que describen las revisiones publicadas del informe.
+
+## Cómo citar
+
+Impieri, D. G. (2026). *Rick App: Fail-Closed Context Governance in the Browser*. Zenodo. https://doi.org/10.5281/zenodo.22654842
 
 ## Correr
 

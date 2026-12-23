@@ -143,7 +143,7 @@ export function assemble(input: {
       section(
         "ABSTENCION",
         "abstencion",
-        `Ningún documento canónico de tema en ${input.domain.name}. El hábitat (reconstrucción v9) sí está. Prohibido inventar hechos de este dominio, del operador o del sistema. No simules documentos. Preguntá o declará que ${ABSENCE_PHRASE}.`,
+        `Ningún documento canónico de tema en ${input.domain.name}. El hábitat sí está. Prohibido inventar hechos de este dominio, del operador o del sistema. No simules documentos. Preguntá o declará que ${ABSENCE_PHRASE}.`,
       ),
     );
   }

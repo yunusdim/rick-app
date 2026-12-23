@@ -3,7 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { AttachButton } from "@/components/rick/attach";
-import { MOTOR_PRESETS, isKeyShape, motorCapLabel, readMotor, writeMotor } from "@/lib/rick/motor";
+import { MOTOR_PRESETS, isKeyShape, keyForBase, motorCapLabel, providerName, readMotor, writeMotor } from "@/lib/rick/motor";
+import { REPORT_AUTHOR, REPORT_URL } from "@/lib/rick/report";
 import { useRick } from "@/lib/rick/store";
 
 export function Modal({
@@ -32,7 +33,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="rick-modal-title"
-        className="w-full max-w-md rounded-xl bg-surface p-5 shadow-[var(--shadow-border)]"
+        className="max-h-full w-full max-w-md overflow-y-auto rounded-xl bg-surface p-5 shadow-[var(--shadow-border)]"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id="rick-modal-title" className="font-display text-2xl tracking-tight">
@@ -242,7 +243,9 @@ export function ApiKeyDialog({
 }) {
   const saved = typeof window === "undefined" ? null : readMotor();
   const [engine, setEngine] = useState(saved?.id ?? "xai");
-  const [model, setModel] = useState(saved?.model ?? MOTOR_PRESETS[0].model);
+  const [model, setModel] = useState(
+    saved?.model ?? MOTOR_PRESETS.find((p) => p.id === "xai")!.model,
+  );
   const [base, setBase] = useState(saved?.base ?? "");
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
@@ -256,9 +259,14 @@ export function ApiKeyDialog({
     setBase(s.base);
   }, [open]);
 
+  const activeBase = engine === "custom" ? base : (MOTOR_PRESETS.find((p) => p.id === engine)?.base ?? "");
+  const provider = providerName(activeBase);
+  const hasKey = Boolean(keyForBase(activeBase));
+
   function pick(id: string) {
     const p = MOTOR_PRESETS.find((x) => x.id === id);
     if (!p) return;
+    setError("");
     setEngine(id);
     if (id !== "custom") {
       setModel(p.model);
@@ -268,9 +276,9 @@ export function ApiKeyDialog({
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    const key = value.trim() || readMotor()?.key || "";
+    const key = value.trim() || keyForBase(activeBase);
     if (!isKeyShape(key)) {
-      setError("Pegá la API key del motor. Mínimo 16 caracteres, sin espacios.");
+      setError(`Pegá la API key${provider ? ` de ${provider}` : ""}. Mínimo 16 caracteres, sin espacios.`);
       return;
     }
     const chosen = MOTOR_PRESETS.find((p) => p.id === engine) ?? MOTOR_PRESETS[0];
@@ -302,23 +310,32 @@ export function ApiKeyDialog({
       dismissible={Boolean(onCancel)}
     >
       <form onSubmit={submit} className="flex flex-col gap-3">
-        <div className="flex flex-wrap gap-1">
-          {MOTOR_PRESETS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => pick(p.id)}
-              className={
-                engine === p.id
-                  ? "h-9 rounded-full bg-surface-2 px-3 text-xs text-fg"
-                  : "h-9 rounded-full px-3 text-xs text-muted"
-              }
-            >
-              {p.name}
-              <span className="ml-1 text-[10px] text-subtle">{motorCapLabel(p.id)}</span>
-            </button>
-          ))}
-        </div>
+        {[
+          { label: "Motores de RICK v9", list: MOTOR_PRESETS.filter((p) => p.v9) },
+          { label: "Otros", list: MOTOR_PRESETS.filter((p) => !p.v9) },
+        ].map((group) => (
+          <div key={group.label}>
+            <p className="text-xs text-subtle">{group.label}</p>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {group.list.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={engine === p.id}
+                  onClick={() => pick(p.id)}
+                  className={
+                    engine === p.id
+                      ? "h-9 rounded-full bg-surface-2 px-3 text-xs text-fg"
+                      : "h-9 rounded-full px-3 text-xs text-muted"
+                  }
+                >
+                  {p.name}
+                  <span className="ml-1 text-[10px] text-subtle">{motorCapLabel(p.id)}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
         {engine === "custom" ? (
           <Input
             placeholder="https://host/v1"
@@ -339,7 +356,11 @@ export function ApiKeyDialog({
           type="password"
           autoComplete="off"
           autoFocus
-          placeholder={saved?.key ? "clave guardada · pegá otra para cambiar" : "API key"}
+          placeholder={
+            hasKey
+              ? `clave de ${provider} guardada · pegá otra para cambiar`
+              : `API key${provider ? ` de ${provider}` : ""}`
+          }
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />
@@ -353,6 +374,14 @@ export function ApiKeyDialog({
           <Button type="submit">Seguir</Button>
         </div>
       </form>
+      <a
+        href={REPORT_URL}
+        target="_blank"
+        rel="noreferrer"
+        className="inline-flex min-h-11 items-center text-sm text-muted underline underline-offset-4"
+      >
+        Informe · {REPORT_AUTHOR} · Zenodo
+      </a>
     </Modal>
   );
 }

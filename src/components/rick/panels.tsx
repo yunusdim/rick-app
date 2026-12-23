@@ -10,6 +10,7 @@ import { InspectPanel } from "@/components/rick/inspect";
 import { deleteRecording, listRecordingMeta, type RecordingMeta } from "@/lib/rick/idb";
 import { HAND_WINDOW } from "@/lib/rick/types";
 import { FRAME_ID } from "@/lib/rick/blueprint";
+import { REPORT_AUTHOR, REPORT_URL } from "@/lib/rick/report";
 import { useActiveDomain, useRick } from "@/lib/rick/store";
 import { cn } from "@/lib/utils";
 
@@ -200,6 +201,14 @@ export function CanonPanel() {
             <pre className="mt-2 max-h-64 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-muted">
               {frame.body}
             </pre>
+            <a
+              href={REPORT_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-11 items-center text-sm text-muted underline underline-offset-4"
+            >
+              Informe · {REPORT_AUTHOR} · Zenodo
+            </a>
           </section>
         ) : null}
 

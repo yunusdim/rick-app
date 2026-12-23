@@ -178,6 +178,8 @@ export default defineConfig(({ command, isPreview }) => ({
             // manifest + head-tag middleware). Nitro v3 defaults serverDir to
             // false, so removing this silently unwires /?install=1 on deploys.
             serverDir: "./server",
+            // Luna y Sol razonan antes de contestar: el proxy espera hasta 280 s.
+            vercel: { functions: { maxDuration: 300 } },
           }),
         ]
       : []),

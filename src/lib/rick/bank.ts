@@ -9,7 +9,10 @@ import { nodeHash } from "@/lib/rick/hash";
 import { normalizeContent } from "@/lib/rick/normalize";
 import { pushRecorrido } from "@/lib/rick/recorrido";
 import { maybeSummarize } from "@/lib/rick/summary";
-import { FRAME_CANON } from "@/lib/rick/blueprint";
+import { FRAME_BODY, FRAME_CANON, FRAME_MAX_BYTES } from "@/lib/rick/blueprint";
+import { chatBody } from "@/lib/rick/chat-body";
+import { MOTOR_PRESETS } from "@/lib/rick/motor";
+import { REPORT_DOI } from "@/lib/rick/report";
 import { RICK_BUILD } from "@/lib/rick/build";
 import { turnMayCall } from "@/lib/rick/gates";
 import { isStaleBuild } from "@/lib/rick/update";
@@ -223,7 +226,7 @@ export function runBank(): Scenario[] {
   const framed = pack({ docs: [FRAME_CANON] });
   check(
     "frame_001",
-    framed.system.includes("RICK APP") &&
+    framed.system.includes("No reconstruyas el diseño de memoria.") &&
       framed.system.includes("[CANONICAL · hábitat · Rick App — instancia v9]"),
     "el frame de fábrica entra entero a CANONICAL como hábitat",
   );
@@ -233,6 +236,52 @@ export function runBank(): Scenario[] {
     framedWork.system.includes("[CANONICAL · hábitat · Rick App — instancia v9]") &&
       framedWork.system.includes("ABSTENCION"),
     "en otro eje el hábitat sigue y el tema vacío declara abstención",
+  );
+
+  const frameBytes = new TextEncoder().encode(FRAME_BODY).length;
+  check(
+    "habitat_001",
+    frameBytes <= FRAME_MAX_BYTES,
+    `el hábitat pesa ${frameBytes} de ${FRAME_MAX_BYTES} bytes`,
+  );
+  check(
+    "habitat_002",
+    framed.system.includes(REPORT_DOI) && !FRAME_BODY.includes("alzar otra instancia"),
+    "el hábitat remite al informe y no lleva el plano",
+  );
+
+  const bodyOf = (id: string) => {
+    const p = MOTOR_PRESETS.find((x) => x.id === id)!;
+    return chatBody(p, { system: "s", messages: [{ role: "user", content: "hola" }], temperature: 0.8 });
+  };
+  check(
+    "motor_v9_001",
+    MOTOR_PRESETS.filter((p) => p.v9).map((p) => p.model).join(" ") ===
+      "gpt-6-luna gpt-6.2-sol grok-4-fast-non-reasoning qwen/qwen3.5-9b qwen/qwen3.5-35b-a3b",
+    "los cinco motores del selector de RICK v9 PC",
+  );
+  check(
+    "motor_v9_002",
+    [["v9-luna", "xhigh"], ["v9-sol", "high"]].every(([id, effort]) => {
+      const b = bodyOf(id);
+      return (
+        b.reasoning_effort === effort &&
+        b.max_completion_tokens === 16000 &&
+        !("max_tokens" in b) &&
+        !("temperature" in b)
+      );
+    }),
+    "Luna y Sol: esfuerzo y tope de v9, sin los campos que OpenAI rechaza",
+  );
+  check(
+    "motor_v9_003",
+    ["v9-qwen-9b", "v9-qwen-35b"].every((id) => JSON.stringify(bodyOf(id).reasoning) === '{"effort":"none"}'),
+    "Qwen va sin razonamiento, como en v9",
+  );
+  check(
+    "motor_v9_004",
+    bodyOf("xai").max_tokens === 800 && bodyOf("xai").temperature === 0.8,
+    "los demás motores piden igual que antes",
   );
 
   const tail = "CLAUSULA_FINAL_NO_RECORTAR";

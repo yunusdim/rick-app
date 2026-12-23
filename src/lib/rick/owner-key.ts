@@ -14,6 +14,7 @@ export function writeOwnerKey(value: string): boolean {
 export function clearOwnerKey() {
   try {
     localStorage.removeItem("rick-motor-v1");
+    localStorage.removeItem("rick-motor-keys-v1");
     localStorage.removeItem("rick-xai-owner-key");
   } catch {
     /* ignore */

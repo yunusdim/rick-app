@@ -1,3 +1,4 @@
+import { chatBody } from "@/lib/rick/chat-body";
 import type { ResolvedMotor } from "@/lib/rick/resolve-key.server";
 
 type Turn = { role: "user" | "assistant"; content: string };
@@ -31,7 +32,7 @@ export async function fetchUpstream(
     "Content-Type": "application/json",
     Authorization: `Bearer ${motor.key}`,
   };
-  if (motor.engine === "openrouter") {
+  if (motor.base.startsWith("https://openrouter.ai/")) {
     headers["HTTP-Referer"] = "https://github.com/yunusdim/rick-app";
     headers["X-Title"] = "Rick App";
   }
@@ -39,13 +40,7 @@ export async function fetchUpstream(
   return fetch(`${motor.base}/chat/completions`, {
     method: "POST",
     headers,
-    body: JSON.stringify({
-      model: motor.model,
-      stream: true,
-      temperature: input.temperature,
-      max_tokens: 800,
-      messages: [{ role: "system", content: input.system }, ...input.messages],
-    }),
+    body: JSON.stringify(chatBody(motor, input)),
     signal,
   });
 }
@@ -127,7 +122,7 @@ export async function fetchTts(
     "Content-Type": "application/json",
     Authorization: `Bearer ${motor.key}`,
   };
-  if (motor.engine === "openrouter") {
+  if (motor.base.startsWith("https://openrouter.ai/")) {
     headers["HTTP-Referer"] = "https://github.com/yunusdim/rick-app";
     headers["X-Title"] = "Rick App";
   }

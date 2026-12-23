@@ -1167,9 +1167,9 @@ function Composer({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (window.matchMedia("(pointer: coarse)").matches) return;
+    const max = Math.max(160, Math.round(window.innerHeight * 0.35));
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, max)}px`;
   }, [value]);
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -1193,14 +1193,14 @@ function Composer({
       <div className="mx-auto w-full max-w-2xl rounded-xl bg-surface p-2 pl-3 shadow-[var(--shadow-border)]">
         <Textarea
           ref={ref}
-          rows={1}
+          rows={3}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={onKeyDown}
           disabled={disabled}
           placeholder={locked ? "Candado puesto — /candado para desbloquear" : "Mensaje, /olvidar, o adjuntá un tema"}
           aria-label="Mensaje"
-          className="max-h-40 min-h-11 text-base"
+          className="min-h-22 text-base"
           enterKeyHint="send"
           onFocus={() => window.scrollTo(0, 0)}
         />

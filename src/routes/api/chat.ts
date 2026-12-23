@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { envGrokReady, resolveMotor } from "@/lib/rick/resolve-key.server";
+import { motorTuning } from "@/lib/rick/motor";
 import { fetchUpstream, tokenFromUpstream } from "@/lib/rick/upstream.server";
 import { allowSpend, clientIp } from "@/lib/rick/spend.server";
 import { HISTORY_MAX, transportOk } from "@/lib/rick/transport";
@@ -69,7 +70,7 @@ export const Route = createFileRoute("/api/chat")({
               messages: history,
               temperature: parsed.data.temperature ?? 0.8,
             },
-            AbortSignal.timeout(28000),
+            AbortSignal.timeout(motorTuning(motor.base, motor.model).timeoutMs),
           );
         } catch {
           return Response.json(
