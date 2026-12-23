@@ -6,6 +6,7 @@ authors:
   - family-names: Impieri
     given-names: "Diego Gabriel"
     orcid: "https://orcid.org/0009-0003-9082-650X"
+license: AGPL-3.0-only
 repository-code: "https://github.com/yunusdim/rick-app"
 url: "https://rick-app-three.vercel.app"
 preferred-citation:

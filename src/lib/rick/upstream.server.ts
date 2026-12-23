@@ -1,4 +1,4 @@
-import { chatBody } from "@/lib/rick/chat-body";
+import { chatBody, deltaText } from "@/lib/rick/chat-body";
 import type { ResolvedMotor } from "@/lib/rick/resolve-key.server";
 
 type Turn = { role: "user" | "assistant"; content: string };
@@ -16,14 +16,7 @@ export async function fetchUpstream(
         "x-api-key": motor.key,
         "anthropic-version": "2023-06-01",
       },
-      body: JSON.stringify({
-        model: motor.model,
-        max_tokens: 800,
-        stream: true,
-        temperature: input.temperature,
-        system: input.system,
-        messages: input.messages,
-      }),
+      body: JSON.stringify(chatBody(motor, input)),
       signal,
     });
   }
@@ -67,11 +60,11 @@ export function tokenFromUpstream(kind: ResolvedMotor["kind"], event: Record<str
     if (type === "error") return { stop: "error" };
     return {};
   }
-  const choices = event.choices as { delta?: { content?: string }; finish_reason?: string | null }[] | undefined;
+  const choices = event.choices as { delta?: { content?: unknown }; finish_reason?: string | null }[] | undefined;
   const finish = choices?.[0]?.finish_reason;
   return {
     model: typeof event.model === "string" ? event.model : undefined,
-    token: choices?.[0]?.delta?.content,
+    token: deltaText(choices?.[0]?.delta?.content),
     stop: finish ?? undefined,
   };
 }
@@ -81,13 +74,6 @@ const OPENAI_VOICE: Record<string, string> = {
   orion: "onyx",
   rex: "echo",
   luna: "shimmer",
-};
-
-const GROQ_VOICE: Record<string, string> = {
-  eve: "Arista-PlayAI",
-  orion: "Mason-PlayAI",
-  rex: "Thunder-PlayAI",
-  luna: "Cheyenne-PlayAI",
 };
 
 export async function fetchTts(
@@ -127,17 +113,13 @@ export async function fetchTts(
     headers["X-Title"] = "Rick App";
   }
 
-  const voice =
-    motor.tts === "groq"
-      ? GROQ_VOICE[input.voiceId] ?? "Arista-PlayAI"
-      : OPENAI_VOICE[input.voiceId] ?? "nova";
-  const model = motor.tts === "groq" ? "playai-tts" : "tts-1";
+  const voice = OPENAI_VOICE[input.voiceId] ?? "nova";
 
   return fetch(`${motor.base}/audio/speech`, {
     method: "POST",
     headers,
     body: JSON.stringify({
-      model,
+      model: "tts-1",
       input: input.text,
       voice,
     }),

@@ -1,5 +1,6 @@
 export type MotorKind = "openai" | "anthropic";
-export type TtsKind = "xai" | "openai" | "groq" | "none" | "unknown";
+export type TtsKind = "xai" | "openai" | "none" | "unknown";
+export type MotorGroup = "OpenAI" | "xAI" | "Anthropic" | "Qwen" | "Otros";
 
 export type MotorPreset = {
   id: string;
@@ -8,25 +9,53 @@ export type MotorPreset = {
   model: string;
   kind: MotorKind;
   tts: TtsKind;
-  /** Motor del selector de RICK v9 PC. */
-  v9?: boolean;
+  /** Grupo en la ventana. Sin grupo: preset viejo, no se ofrece pero sigue resolviendo. */
+  group?: MotorGroup;
+  /** Nombre del motor en el selector de RICK v9 PC. */
+  v9?: string;
+  /** Esfuerzo de razonamiento declarado. */
+  effort?: string;
+  /** Modo flex de OpenAI: más barato y más lento. */
+  flex?: boolean;
 };
 
+const OPENAI = { base: "https://api.openai.com/v1", kind: "openai", tts: "openai", group: "OpenAI" } as const;
+const XAI = { base: "https://api.x.ai/v1", kind: "openai", tts: "xai", group: "xAI" } as const;
+const ANTHROPIC = { base: "https://api.anthropic.com/v1", kind: "anthropic", tts: "none", group: "Anthropic" } as const;
+const QWEN = { base: "https://openrouter.ai/api/v1", kind: "openai", tts: "none", group: "Qwen", effort: "none" } as const;
+
+/**
+ * Los 14 motores del selector de RICK v9 PC (2026-12-22), con su esfuerzo y modo.
+ * Allá los Qwen corren en Ollama; acá se piden los mismos modelos por OpenRouter.
+ */
 export const MOTOR_PRESETS: MotorPreset[] = [
-  { id: "v9-luna", name: "Luna", base: "https://api.openai.com/v1", model: "gpt-6-luna", kind: "openai", tts: "openai", v9: true },
-  { id: "v9-sol", name: "Sol", base: "https://api.openai.com/v1", model: "gpt-6.2-sol", kind: "openai", tts: "openai", v9: true },
-  { id: "v9-grok", name: "Grok v9", base: "https://api.x.ai/v1", model: "grok-4-fast-non-reasoning", kind: "openai", tts: "xai", v9: true },
-  { id: "v9-qwen-9b", name: "Qwen 9b", base: "https://openrouter.ai/api/v1", model: "qwen/qwen3.5-9b", kind: "openai", tts: "none", v9: true },
-  { id: "v9-qwen-35b", name: "Qwen 35b", base: "https://openrouter.ai/api/v1", model: "qwen/qwen3.5-35b-a3b", kind: "openai", tts: "none", v9: true },
-  { id: "xai", name: "xAI", base: "https://api.x.ai/v1", model: "grok-4.5", kind: "openai", tts: "xai" },
-  { id: "openai", name: "OpenAI", base: "https://api.openai.com/v1", model: "gpt-4.1", kind: "openai", tts: "openai" },
-  { id: "anthropic", name: "Anthropic", base: "https://api.anthropic.com/v1", model: "claude-sonnet-4-5", kind: "anthropic", tts: "none" },
-  { id: "openrouter", name: "OpenRouter", base: "https://openrouter.ai/api/v1", model: "openrouter/auto", kind: "openai", tts: "unknown" },
-  { id: "groq", name: "Groq", base: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile", kind: "openai", tts: "groq" },
-  { id: "mistral", name: "Mistral", base: "https://api.mistral.ai/v1", model: "mistral-large-latest", kind: "openai", tts: "none" },
-  { id: "gemini", name: "Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash", kind: "openai", tts: "none" },
-  { id: "custom", name: "Custom", base: "", model: "", kind: "openai", tts: "unknown" },
+  { id: "v9-sol", v9: "gpt-6.2-sol", name: "Sol", model: "gpt-6.2-sol", effort: "high", ...OPENAI },
+  { id: "v9-terra", v9: "gpt-6.1-terra", name: "Terra", model: "gpt-6.1-terra", effort: "high", ...OPENAI },
+  { id: "v9-terra-xhigh", v9: "gpt-6.1-terra-xhigh", name: "Terra xhigh", model: "gpt-6.1-terra", effort: "xhigh", ...OPENAI },
+  { id: "v9-terra-web", v9: "gpt-6.1-terra-web", name: "Terra low", model: "gpt-6.1-terra", effort: "low", ...OPENAI },
+  { id: "v9-luna", v9: "gpt-6-luna", name: "Luna", model: "gpt-6-luna", effort: "xhigh", ...OPENAI },
+  { id: "v9-luna-alto", v9: "gpt-6-luna-alto", name: "Luna alto", model: "gpt-6-luna", effort: "high", ...OPENAI },
+  { id: "v9-luna-eco", v9: "gpt-6-luna-eco", name: "Luna eco", model: "gpt-6-luna", effort: "low", flex: true, ...OPENAI },
+  { id: "v9-grok-47", v9: "grok-4.7", name: "Grok 4.7", model: "grok-4.7", ...XAI },
+  { id: "v9-grok-43", v9: "grok-4.3", name: "Grok 4.3", model: "grok-4.3", ...XAI },
+  { id: "v9-opus", v9: "claude-opus-5-6", name: "Opus 5.6", model: "claude-opus-5-6", ...ANTHROPIC },
+  { id: "v9-sonnet", v9: "claude-sonnet-5-6", name: "Sonnet 5.6", model: "claude-sonnet-5-6", ...ANTHROPIC },
+  { id: "v9-haiku", v9: "claude-haiku-5-5", name: "Haiku 5.5", model: "claude-haiku-5-5", ...ANTHROPIC },
+  { id: "v9-qwen-9b", v9: "qwen3.5:9b", name: "Qwen 9b", model: "qwen/qwen3.5-9b", ...QWEN },
+  { id: "v9-qwen-35b", v9: "qwen3.5:35b-a3b", name: "Qwen 35b", model: "qwen/qwen3.5-35b-a3b", ...QWEN },
+  { id: "openrouter", name: "OpenRouter", base: "https://openrouter.ai/api/v1", model: "openrouter/auto", kind: "openai", tts: "unknown", group: "Otros" },
+  { id: "groq", name: "Groq", base: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b", kind: "openai", tts: "none", group: "Otros", effort: "low" },
+  { id: "mistral", name: "Mistral", base: "https://api.mistral.ai/v1", model: "mistral-large-4", kind: "openai", tts: "none", group: "Otros" },
+  { id: "gemini", name: "Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-3.5-flash-lite", kind: "openai", tts: "none", group: "Otros" },
+  { id: "custom", name: "Custom", base: "", model: "", kind: "openai", tts: "unknown", group: "Otros" },
+  // Presets viejos: quien los guardó en su navegador sigue entrando con su modelo.
+  { id: "xai", name: "xAI", base: XAI.base, model: "grok-4.5", kind: "openai", tts: "xai" },
+  { id: "openai", name: "OpenAI", base: OPENAI.base, model: "gpt-6-luna", kind: "openai", tts: "openai" },
+  { id: "anthropic", name: "Anthropic", base: ANTHROPIC.base, model: "claude-sonnet-5-6", kind: "anthropic", tts: "none" },
 ];
+
+export const MOTOR_GROUPS: MotorGroup[] = ["OpenAI", "xAI", "Anthropic", "Qwen", "Otros"];
+export const MOTOR_DEFAULT = "v9-grok-47";
 
 export type MotorSaved = {
   id: string;
@@ -60,36 +89,58 @@ export function providerName(base: string): string {
 }
 
 export type MotorTuning = {
-  /** Campos propios del modelo que se suman al pedido. */
+  /** Campos propios del motor que se suman al pedido. */
   extra: Record<string, unknown>;
-  /** false: el modelo rechaza una temperatura distinta de la suya. */
+  /** false: el modelo rechaza o ignora la temperatura; no se manda. */
   temperature: boolean;
   timeoutMs: number;
 };
 
+/** Tope de salida. En los motores que razonan incluye el razonamiento. */
 const OUT_DEFAULT = 800;
 const OUT_REASONING = 16000;
+/** El plan gratis de Groq descuenta el tope pedido de su cupo por minuto. */
+const OUT_GROQ = 4000;
 const TIMEOUT_DEFAULT = 28000;
 const TIMEOUT_QWEN = 60000;
 const TIMEOUT_REASONING = 280000;
+/** Margen del navegador sobre la espera del servidor. */
+export const CLIENT_MARGIN_MS = 12000;
 
-/** Esfuerzo declarado por modelo. Mismos valores que RICK v9 PC (2026-12-02). */
-const EFFORT: Record<string, string> = {
-  "gpt-6-luna": "xhigh",
-  "gpt-6.2-sol": "high",
-};
+export function motorTuning(m: { engine?: string; base: string; model: string }): MotorTuning {
+  const host = hostOf(m.base);
+  const preset = m.engine ? presetById(m.engine) : undefined;
+  const own = preset && preset.model === m.model ? preset : undefined;
+  const long = { timeoutMs: TIMEOUT_REASONING };
 
-export function motorTuning(base: string, model: string): MotorTuning {
-  const host = hostOf(base);
-  if (host === "api.openai.com" && /^(gpt-([5-9]|\d{2,})|o\d)/.test(model)) {
-    const effort = EFFORT[model];
+  if (host === "api.openai.com" && /^(gpt-([5-9]|\d{2,})|o\d)/.test(m.model)) {
     return {
-      extra: { max_completion_tokens: OUT_REASONING, ...(effort ? { reasoning_effort: effort } : {}) },
+      extra: {
+        max_completion_tokens: OUT_REASONING,
+        ...(own?.effort ? { reasoning_effort: own.effort } : {}),
+        ...(own?.flex ? { service_tier: "flex" } : {}),
+      },
       temperature: false,
-      timeoutMs: TIMEOUT_REASONING,
+      ...long,
     };
   }
-  if (host === "openrouter.ai" && model.startsWith("qwen/qwen3.5-")) {
+  if (host === "api.anthropic.com") {
+    return { extra: { max_tokens: OUT_REASONING }, temperature: false, ...long };
+  }
+  if (host === "api.x.ai" || host === "api.mistral.ai") {
+    return { extra: { max_tokens: OUT_REASONING }, temperature: true, ...long };
+  }
+  if (host === "generativelanguage.googleapis.com") {
+    return { extra: { max_tokens: OUT_REASONING }, temperature: false, ...long };
+  }
+  if (host === "api.groq.com" && m.model.startsWith("openai/gpt-oss-")) {
+    return {
+      extra: { max_completion_tokens: OUT_GROQ, reasoning_effort: "low", include_reasoning: false },
+      temperature: true,
+      ...long,
+    };
+  }
+  if (host === "openrouter.ai" && m.model.startsWith("qwen/qwen3.5-")) {
     return {
       extra: { max_tokens: OUT_DEFAULT, reasoning: { effort: "none" } },
       temperature: true,
@@ -97,6 +148,13 @@ export function motorTuning(base: string, model: string): MotorTuning {
     };
   }
   return { extra: { max_tokens: OUT_DEFAULT }, temperature: true, timeoutMs: TIMEOUT_DEFAULT };
+}
+
+/** Cuánto espera el navegador con el motor elegido. Siempre más que el servidor. */
+export function clientTimeoutMs(): number {
+  const m = readMotor();
+  const base = m ? savedBase(m) : "";
+  return motorTuning({ engine: m?.id, base, model: m?.model ?? "" }).timeoutMs + CLIENT_MARGIN_MS;
 }
 
 const STORAGE = "rick-motor-v1";
@@ -199,7 +257,7 @@ export function hasMotor(): boolean {
 export function motorHasVoice(id?: string): boolean {
   const engine = id || readMotor()?.id || "";
   const p = presetById(engine);
-  return Boolean(p && (p.tts === "xai" || p.tts === "openai" || p.tts === "groq"));
+  return Boolean(p && (p.tts === "xai" || p.tts === "openai"));
 }
 
 export function motorCapLabel(id: string): string {

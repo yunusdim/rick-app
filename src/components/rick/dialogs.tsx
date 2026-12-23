@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { AttachButton } from "@/components/rick/attach";
-import { MOTOR_PRESETS, isKeyShape, keyForBase, motorCapLabel, providerName, readMotor, writeMotor } from "@/lib/rick/motor";
+import { MOTOR_DEFAULT, MOTOR_GROUPS, MOTOR_PRESETS, isKeyShape, keyForBase, motorCapLabel, providerName, readMotor, writeMotor } from "@/lib/rick/motor";
 import { REPORT_AUTHOR, REPORT_URL } from "@/lib/rick/report";
 import { useRick } from "@/lib/rick/store";
 
@@ -242,9 +242,9 @@ export function ApiKeyDialog({
   onCancel?: () => void;
 }) {
   const saved = typeof window === "undefined" ? null : readMotor();
-  const [engine, setEngine] = useState(saved?.id ?? "xai");
+  const [engine, setEngine] = useState(saved?.id ?? MOTOR_DEFAULT);
   const [model, setModel] = useState(
-    saved?.model ?? MOTOR_PRESETS.find((p) => p.id === "xai")!.model,
+    saved?.model ?? MOTOR_PRESETS.find((p) => p.id === MOTOR_DEFAULT)!.model,
   );
   const [base, setBase] = useState(saved?.base ?? "");
   const [value, setValue] = useState("");
@@ -310,14 +310,11 @@ export function ApiKeyDialog({
       dismissible={Boolean(onCancel)}
     >
       <form onSubmit={submit} className="flex flex-col gap-3">
-        {[
-          { label: "Motores de RICK v9", list: MOTOR_PRESETS.filter((p) => p.v9) },
-          { label: "Otros", list: MOTOR_PRESETS.filter((p) => !p.v9) },
-        ].map((group) => (
-          <div key={group.label}>
-            <p className="text-xs text-subtle">{group.label}</p>
+        {MOTOR_GROUPS.map((group) => (
+          <div key={group}>
+            <p className="text-xs text-subtle">{group}</p>
             <div className="mt-1 flex flex-wrap gap-1">
-              {group.list.map((p) => (
+              {MOTOR_PRESETS.filter((p) => p.group === group).map((p) => (
                 <button
                   key={p.id}
                   type="button"

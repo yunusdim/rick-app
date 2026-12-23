@@ -10,8 +10,8 @@ import { normalizeContent } from "@/lib/rick/normalize";
 import { pushRecorrido } from "@/lib/rick/recorrido";
 import { maybeSummarize } from "@/lib/rick/summary";
 import { FRAME_BODY, FRAME_CANON, FRAME_MAX_BYTES } from "@/lib/rick/blueprint";
-import { chatBody } from "@/lib/rick/chat-body";
-import { MOTOR_PRESETS } from "@/lib/rick/motor";
+import { chatBody, deltaText } from "@/lib/rick/chat-body";
+import { CLIENT_MARGIN_MS, MOTOR_PRESETS, motorTuning } from "@/lib/rick/motor";
 import { REPORT_DOI } from "@/lib/rick/report";
 import { RICK_BUILD } from "@/lib/rick/build";
 import { turnMayCall } from "@/lib/rick/gates";
@@ -252,26 +252,42 @@ export function runBank(): Scenario[] {
 
   const bodyOf = (id: string) => {
     const p = MOTOR_PRESETS.find((x) => x.id === id)!;
-    return chatBody(p, { system: "s", messages: [{ role: "user", content: "hola" }], temperature: 0.8 });
+    return chatBody(
+      { engine: p.id, base: p.base, model: p.model, kind: p.kind },
+      { system: "s", messages: [{ role: "user", content: "hola" }], temperature: 0.8 },
+    );
   };
+  const v9 = MOTOR_PRESETS.filter((p) => p.v9);
   check(
     "motor_v9_001",
-    MOTOR_PRESETS.filter((p) => p.v9).map((p) => p.model).join(" ") ===
-      "gpt-6-luna gpt-6.2-sol grok-4-fast-non-reasoning qwen/qwen3.5-9b qwen/qwen3.5-35b-a3b",
-    "los cinco motores del selector de RICK v9 PC",
+    v9.map((p) => p.v9).join(" ") ===
+      "gpt-6.2-sol gpt-6.1-terra gpt-6.1-terra-xhigh gpt-6.1-terra-web gpt-6-luna gpt-6-luna-alto gpt-6-luna-eco " +
+        "grok-4.7 grok-4.3 claude-opus-5-6 claude-sonnet-5-6 claude-haiku-5-5 qwen3.5:9b qwen3.5:35b-a3b",
+    "los 14 motores del selector de RICK v9 PC",
   );
+  const pedidos = [
+    ["v9-sol", "gpt-6.2-sol", "high"],
+    ["v9-terra", "gpt-6.1-terra", "high"],
+    ["v9-terra-xhigh", "gpt-6.1-terra", "xhigh"],
+    ["v9-terra-web", "gpt-6.1-terra", "low"],
+    ["v9-luna", "gpt-6-luna", "xhigh"],
+    ["v9-luna-alto", "gpt-6-luna", "high"],
+    ["v9-luna-eco", "gpt-6-luna", "low"],
+  ];
   check(
     "motor_v9_002",
-    [["v9-luna", "xhigh"], ["v9-sol", "high"]].every(([id, effort]) => {
+    pedidos.every(([id, model, effort]) => {
       const b = bodyOf(id);
       return (
+        b.model === model &&
         b.reasoning_effort === effort &&
         b.max_completion_tokens === 16000 &&
         !("max_tokens" in b) &&
-        !("temperature" in b)
+        !("temperature" in b) &&
+        ("service_tier" in b) === (id === "v9-luna-eco")
       );
     }),
-    "Luna y Sol: esfuerzo y tope de v9, sin los campos que OpenAI rechaza",
+    "OpenAI: modelo, esfuerzo y tope de v9; solo el eco va en flex",
   );
   check(
     "motor_v9_003",
@@ -280,8 +296,25 @@ export function runBank(): Scenario[] {
   );
   check(
     "motor_v9_004",
-    bodyOf("xai").max_tokens === 800 && bodyOf("xai").temperature === 0.8,
-    "los demás motores piden igual que antes",
+    ["v9-opus", "v9-sonnet", "v9-haiku"].every((id) => {
+      const b = bodyOf(id);
+      const messages = b.messages as { role: string }[];
+      return b.system === "s" && b.max_tokens === 16000 && !("temperature" in b) && messages[0].role === "user";
+    }),
+    "Anthropic: system aparte, sin temperatura y con lugar para razonar",
+  );
+  check(
+    "motor_005",
+    MOTOR_PRESETS.every((p) => motorTuning({ engine: p.id, base: p.base, model: p.model }).timeoutMs <= 280000) &&
+      CLIENT_MARGIN_MS > 0,
+    "ningún motor espera más que el servidor, y el navegador espera más que los dos",
+  );
+  check(
+    "motor_006",
+    deltaText("hola") === "hola" &&
+      deltaText([{ type: "thinking", thinking: [] }, { type: "text", text: "hola" }]) === "hola" &&
+      deltaText([{ type: "thinking", thinking: [] }]) === undefined,
+    "el razonamiento del motor no entra como respuesta",
   );
 
   const tail = "CLAUSULA_FINAL_NO_RECORTAR";

@@ -51,7 +51,7 @@ import type { ViewId } from "@/lib/rick/types";
 import { computeVce } from "@/lib/rick/vce";
 import { cn, uid } from "@/lib/utils";
 import { watchKeyboard } from "@/lib/rick/keyboard";
-import { readMotor, motorHasVoice } from "@/lib/rick/motor";
+import { clientTimeoutMs, readMotor, motorHasVoice } from "@/lib/rick/motor";
 import { isStaleBuild, remoteBuild } from "@/lib/rick/update";
 import { admitReply } from "@/lib/rick/admit";
 import { turnMayCall } from "@/lib/rick/gates";
@@ -399,7 +399,7 @@ export function RickApp() {
       setBusy(true);
       const controller = new AbortController();
       abortRef.current = controller;
-      const timeout = window.setTimeout(() => controller.abort(), 40000);
+      const timeout = window.setTimeout(() => controller.abort(), clientTimeoutMs());
 
       let assembledText = "";
       let modelName = "";

@@ -70,7 +70,7 @@ export const Route = createFileRoute("/api/chat")({
               messages: history,
               temperature: parsed.data.temperature ?? 0.8,
             },
-            AbortSignal.timeout(motorTuning(motor.base, motor.model).timeoutMs),
+            AbortSignal.timeout(motorTuning(motor).timeoutMs),
           );
         } catch {
           return Response.json(
