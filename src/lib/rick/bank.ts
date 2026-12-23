@@ -113,6 +113,33 @@ export function runBank(): Scenario[] {
   );
 
   check("enforcer_001", enforceMemoryUsage({ userTurn: "hola", reply: "", lastAssistant: "" }).decision === "BLOCK", "vacía");
+  const larga =
+    "El canon entra entero en el paquete del turno. Si un documento no cabe, la app lo declara y no lo recorta. La biblioteca, en cambio, entra por solape.";
+  const enf = (userTurn: string, reply: string, lastAssistant = "") => {
+    const r = enforceMemoryUsage({ userTurn, reply, lastAssistant });
+    return `${r.decision} ${r.reason}`;
+  };
+  check(
+    "enforcer_004",
+    [
+      enf("hola", "Hola, acá estoy. ¿Qué querés que miremos?"),
+      enf("gracias", "Gracias a vos, seguimos cuando quieras."),
+      enf("¿Qué es el canon?", "El canon es el texto que vos cargás y que la app respeta tal cual."),
+      enf("¿El canon entra entero?", "Sí, el canon entra entero."),
+    ].every((r) => r === "PASS limpia"),
+    "contestar con las palabras de la pregunta no es eco",
+  );
+  check(
+    "enforcer_005",
+    enf(larga, larga) === "BLOCK eco del input" && enf(larga, `Dijiste: ${larga}`) === "BLOCK eco del input",
+    "devolver el mensaje entero sí es eco",
+  );
+  check(
+    "enforcer_006",
+    enf("¿entonces?", "Sí: el canon entra entero o la app lo declara.", larga) === "PASS limpia" &&
+      enf("¿entonces?", larga, larga) === "BLOCK repetida",
+    "una aclaración corta no es repetir; volver a decir lo mismo sí",
+  );
   check(
     "enforcer_002",
     enforceMemoryUsage({ userTurn: "hola che", reply: "hola che", lastAssistant: "" }).decision === "BLOCK",
