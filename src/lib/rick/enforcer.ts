@@ -9,7 +9,8 @@ export function enforceMemoryUsage(input: {
 }): { decision: EnforcerDecision; reason: string } {
   const r = input.reply.trim();
   if (!r) return { decision: "BLOCK", reason: "vacía" };
-  if (r.length < 20) return { decision: "BLOCK", reason: "corta" };
+  // Una respuesta corta puede repetir palabras o ser igual a la anterior sin ser un eco: «Sí», «Son 4».
+  if (r.length < 20) return { decision: "PASS", reason: "corta" };
   if (sameness(r, input.userTurn) > 0.92) return { decision: "BLOCK", reason: "eco del input" };
   if (input.lastAssistant && sameness(r, input.lastAssistant) > 0.88) {
     return { decision: "BLOCK", reason: "repetida" };

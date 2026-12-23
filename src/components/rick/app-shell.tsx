@@ -44,7 +44,7 @@ import {
 } from "@/lib/rick/lock";
 import { useRecorder } from "@/lib/rick/recorder";
 import { recorridoText } from "@/lib/rick/recorrido";
-import { useActiveDomain, useRick, rehydrateRick } from "@/lib/rick/store";
+import { flushRick, reloadRick, savedRev, useActiveDomain, useRick, rehydrateRick } from "@/lib/rick/store";
 import { maybeSummarize } from "@/lib/rick/summary";
 import { overlap } from "@/lib/rick/tokens";
 import type { ViewId } from "@/lib/rick/types";
@@ -56,7 +56,7 @@ import { isStaleBuild, remoteBuild } from "@/lib/rick/update";
 import { admitReply } from "@/lib/rick/admit";
 import { turnMayCall } from "@/lib/rick/gates";
 import { transportOk } from "@/lib/rick/transport";
-import { claimWriter, isWriter } from "@/lib/rick/writer";
+import { claimWriter, isWriter, writerBusy } from "@/lib/rick/writer";
 import { readOwnerKey } from "@/lib/rick/owner-key";
 
 const NAV: { id: ViewId; label: string; icon: typeof FileText }[] = [
@@ -138,7 +138,15 @@ export function RickApp() {
 
   useEffect(() => {
     rehydrateRick();
-    claimWriter(setWriter);
+    claimWriter({
+      flush: flushRick,
+      reload: reloadRick,
+      savedRev,
+      onChange: (ok, taken) => {
+        setWriter(ok);
+        if (taken) toast("Ahora escribe esta copia.");
+      },
+    });
   }, []);
 
   useEffect(() => {
@@ -406,6 +414,7 @@ export function RickApp() {
       setLiveText("");
       liveRef.current = "";
       setBusy(true);
+      writerBusy(true);
       const controller = new AbortController();
       abortRef.current = controller;
       const timeout = window.setTimeout(() => controller.abort(), clientTimeoutMs());
@@ -549,6 +558,7 @@ export function RickApp() {
         setLiveText("");
         liveRef.current = "";
         setBusy(false);
+        writerBusy(false);
         setStreamingId(null);
         abortRef.current = null;
       }

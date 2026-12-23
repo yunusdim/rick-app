@@ -33,10 +33,12 @@ Hasta `647a4af` ese hábitat llevaba además el texto de reconstrucción (5.909 
 El informe describe `edf34e5`. Estas reglas cambiaron después:
 
 - **Eco y repetición:** se miden sobre el texto entero. Los umbrales son los mismos, 0,92 y 0,88.
-- **Deriva:** `/drift` deja pasar el mensaje y la medición arranca de nuevo desde ahí, en ese eje. Lo que no salió no cuenta como hilo. Los umbrales no cambian.
+- **Deriva:** cada turno es el mensaje del operador más la respuesta que tuvo; antes contaban solo los mensajes. `/drift` deja pasar el mensaje y la medición arranca de nuevo desde ahí, en ese eje. Lo que no salió no cuenta como hilo. Los umbrales no cambian.
+- **Respuestas cortas:** con menos de 20 caracteres se admiten y no se miden como eco ni repetición. Antes se bloqueaban.
 - **Contradicción con el canon:** avisa, no bloquea. La medida es parecido con el canon, y una respuesta fiel también se parece.
 - **SESSION HISTORY:** lleva todo lo que el resumen todavía no cubre, hasta 9.600 bytes y con un mínimo de 5 mensajes. Lo que falta se declara. El control del resumen contra el canon sigue igual.
 - **Admisión:** una respuesta sin cierre declarado no se admite. El informe ya lo decía; el código la dejaba pasar.
+- **Una sola copia escribe:** la otra espera y toma el control sola cuando la primera se cierra, o cuando está en segundo plano y sin respuesta en curso. Antes quedaba lectora hasta recargar.
 - **Mensaje bloqueado:** no entra al paquete y el texto queda en la caja.
 - **Motor:** el mismo nombre con fecha de versión es el mismo motor. Con `openrouter/auto` no se compara.
 - **Tope de uso:** 60 mensajes y 60 audios cada 10 minutos por clave, y 240 por dirección. Antes eran 16 y 8 por dirección.

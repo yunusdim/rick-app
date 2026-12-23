@@ -83,6 +83,30 @@ function reportPersist(ok: boolean, error = "") {
   api(ok, error);
 }
 
+/** Guarda ya lo que esté pendiente. */
+export function flushRick() {
+  flushPersist();
+}
+
+/** Revisión guardada en este navegador. */
+export function savedRev(): number {
+  try {
+    const raw = localStorage.getItem(persistName);
+    return raw ? ((JSON.parse(raw) as { state?: { persistRev?: number } }).state?.persistRev ?? 0) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Descarta lo que esta copia no llegó a guardar y lee lo que dejó la que escribía. */
+export async function reloadRick() {
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = undefined;
+  persistValue = null;
+  await useRick.persist.rehydrate();
+  syncFrameCanon();
+}
+
 let persistReport: (ok: boolean, error: string) => void = () => undefined;
 
 const debouncedStorage: StateStorage = {

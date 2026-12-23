@@ -1,4 +1,5 @@
 import { uid } from "@/lib/utils";
+import { driftBlocks } from "@/lib/rick/drift";
 import { overlap, tokens } from "@/lib/rick/tokens";
 import type { GovCheck, GovKind, RickMessage } from "@/lib/rick/types";
 
@@ -13,13 +14,10 @@ export function runChecks(input: {
   const now = Date.now();
   const checks: GovCheck[] = [];
 
-  const users = input.messages.filter((m) => m.role === "user").map((m) => m.content);
-  const all = [...users, input.userTurn];
-  const last = all.slice(-3).join(" ");
-  const prev = all.slice(-6, -3).join(" ");
+  const { count, last, prev } = driftBlocks(input.userTurn, input.messages);
   const contentTokens = tokens(input.userTurn).size;
 
-  if (all.length < 6 || contentTokens < 4 || tokens(last).size < 4) {
+  if (count < 6 || contentTokens < 4 || tokens(last).size < 4) {
     checks.push({
       id: uid(),
       at: now,

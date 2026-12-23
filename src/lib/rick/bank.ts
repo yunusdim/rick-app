@@ -19,6 +19,7 @@ import { isStaleBuild } from "@/lib/rick/update";
 import { acceptReceived, packCanon } from "@/lib/rick/integrity";
 import { admitReply, finalStop } from "@/lib/rick/admit";
 import { contentHash } from "@/lib/rick/hash";
+import { mayYield } from "@/lib/rick/writer";
 import { sha256Hex } from "@/lib/rick/sha256";
 import { transportOk, MESSAGE_MAX_CHARS } from "@/lib/rick/transport";
 import { replayTurn } from "@/lib/rick/replay";
@@ -144,7 +145,7 @@ export function runBank(): Scenario[] {
   );
   check(
     "enforcer_002",
-    enforceMemoryUsage({ userTurn: "hola che", reply: "hola che", lastAssistant: "" }).decision === "BLOCK",
+    enforceMemoryUsage({ userTurn: "hola che, cómo va todo", reply: "Hola che, cómo va todo.", lastAssistant: "" }).decision === "BLOCK",
     "eco",
   );
   check(
@@ -438,6 +439,50 @@ export function runBank(): Scenario[] {
     "drift_004",
     driftThread([...viejo.slice(0, 2), { ...viejo[2], admitted: false }]).length === 2,
     "lo que no salió no cuenta como hilo",
+  );
+
+  const turnos = (pares: string[][]): RickMessage[] =>
+    pares.flatMap(([q, r], i) => [
+      { ...users([q])[0], id: `q${i}`, createdAt: i },
+      { ...users([r])[0], id: `r${i}`, role: "assistant" as const, createdAt: i },
+    ]);
+  const mail = turnos([
+    ["Necesito escribir un mail reclamando la factura del hosting", "Para armarlo necesito el número de la factura y qué está mal. Con eso te preparo un mail corto con el reclamo primero."],
+    ["La factura vino duplicada y nadie responde los tickets", "Entonces el mail dice las dos cosas: que cobraron dos veces el mismo mes y que los tickets siguen sin respuesta."],
+    ["Poné tono firme pero correcto, sin amenazas", "Queda así: recibimos dos facturas por el mismo período, abrimos tickets y no tuvimos respuesta. Pedimos la nota de crédito."],
+    ["Mencioná que somos clientes desde hace cuatro años", "Lo sumé en la segunda oración del mail: somos clientes desde hace cuatro años y es la primera vez que nos pasa."],
+    ["Cerrá pidiendo respuesta antes del viernes", "Cierre nuevo: necesitamos la nota de crédito o una respuesta antes del viernes."],
+  ]);
+  const pedido = "Sacá la segunda oración que quedó larga";
+  const soloOperador = mail.filter((m) => m.role === "user");
+  check(
+    "drift_005",
+    computeDrift(pedido, mail).risk !== "CRITICAL" && computeDrift(pedido, soloOperador).risk === "CRITICAL",
+    "las respuestas cuentan: seguir con el mismo mail no es ruptura",
+  );
+  const otroTema = turnos([
+    ["¿Qué diferencia hay entre canon y biblioteca?", "El canon gobierna lo que puedo afirmar y entra entero. La biblioteca es material de apoyo y entra por parecido."],
+    ["¿Y si un documento no cabe?", "No se recorta. El sistema declara que no entra, porque un pedazo de canon no es el canon."],
+  ]);
+  check(
+    "drift_006",
+    computeDrift("O sea que ese control falla cerrado", [...mail, ...otroTema]).risk === "CRITICAL",
+    "un cambio de tema de verdad sigue cortando",
+  );
+  check(
+    "enforcer_007",
+    enf("¿Cuánto es 2+2?", "Son 4.") === "PASS corta" &&
+      enf("¿Y los viernes?", "Sí.", "Sí.") === "PASS corta" &&
+      enf("hola", " ") === "BLOCK vacía",
+    "una respuesta corta se admite, aunque sea igual a la anterior",
+  );
+  check(
+    "escritor_001",
+    mayYield({ holds: true, hidden: true, busy: false }) &&
+      !mayYield({ holds: true, hidden: false, busy: false }) &&
+      !mayYield({ holds: true, hidden: true, busy: true }) &&
+      !mayYield({ holds: false, hidden: true, busy: false }),
+    "la copia que se ve no suelta, ni una con respuesta en curso",
   );
 
   const reparto =
