@@ -19,6 +19,7 @@ import { isStaleBuild } from "@/lib/rick/update";
 import { acceptReceived, packCanon } from "@/lib/rick/integrity";
 import { admitReply, finalStop } from "@/lib/rick/admit";
 import { contentHash } from "@/lib/rick/hash";
+import { composerSize, keyboardOverlap } from "@/lib/rick/keyboard";
 import { mayYield } from "@/lib/rick/writer";
 import { sha256Hex } from "@/lib/rick/sha256";
 import { transportOk, MESSAGE_MAX_CHARS } from "@/lib/rick/transport";
@@ -483,6 +484,16 @@ export function runBank(): Scenario[] {
       !mayYield({ holds: true, hidden: true, busy: true }) &&
       !mayYield({ holds: false, hidden: true, busy: false }),
     "la copia que se ve no suelta, ni una con respuesta en curso",
+  );
+
+  check(
+    "teclado_001",
+    keyboardOverlap({ inner: 520, height: 520, top: 0, scale: 1 }) === 0 &&
+      keyboardOverlap({ inner: 900, height: 520, top: 0, scale: 1 }) === 380 &&
+      keyboardOverlap({ inner: 900, height: 450, top: 0, scale: 2 }) === 0 &&
+      composerSize(520).max < 200 &&
+      composerSize(300).rows === 1,
+    "página achicada, teclado encima, zoom y pantalla baja",
   );
 
   const reparto =

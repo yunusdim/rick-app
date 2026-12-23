@@ -1,55 +1,47 @@
-/** Keyboard overlay height in CSS pixels. 0 when the layout already resized. */
-export function watchKeyboard(onChange: (kb: number) => void): () => void {
-  const report = (kb: number) => onChange(Math.max(0, Math.round(kb)));
+/**
+ * Cuánto tapa el teclado, en píxeles CSS.
+ *
+ * El navegador achica la página solo (interactive-widget=resizes-content) y entonces esto da 0.
+ * Si solo achica lo visible, como Safari, la diferencia es lo tapado.
+ * No se usa navigator.virtualKeyboard: con overlaysContent el navegador deja de achicar, y dentro
+ * de otras apps el aviso con la altura no llega.
+ */
+export function keyboardOverlap(v: { inner: number; height: number; top: number; scale: number }): number {
+  if (v.scale > 1.05) return 0;
+  const covered = Math.round(v.inner - v.height - v.top);
+  return covered > 40 ? covered : 0;
+}
+
+/** Deja lo tapado en --kb. La página entera se acorta por esa variable. */
+export function watchKeyboard(): () => void {
   const vv = window.visualViewport;
-  const vk = "virtualKeyboard" in navigator
-    ? (navigator as Navigator & { virtualKeyboard: VirtualKeyboard }).virtualKeyboard
-    : null;
-
-  if (vk) {
-    try {
-      vk.overlaysContent = true;
-    } catch {
-      /* ignore */
-    }
-    const geo = () => report(vk.boundingRect.height);
-    vk.addEventListener("geometrychange", geo);
-    geo();
-    return () => vk.removeEventListener("geometrychange", geo);
-  }
-
-  const fromViewport = () => {
-    if (!vv) {
-      report(0);
-      return;
-    }
-    const overlay = Math.max(
-      window.innerHeight - vv.height - vv.offsetTop,
-      document.documentElement.clientHeight - vv.height,
-      0,
-    );
-    report(overlay > 40 ? overlay : 0);
-    window.scrollTo(0, 0);
+  if (!vv) return () => undefined;
+  let last = -1;
+  const read = () => {
+    const kb = keyboardOverlap({
+      inner: window.innerHeight,
+      height: vv.height,
+      top: vv.offsetTop,
+      scale: vv.scale,
+    });
+    if (kb || last > 0) window.scrollTo(0, 0);
+    if (kb === last) return;
+    last = kb;
+    document.documentElement.style.setProperty("--kb", `${kb}px`);
   };
-
-  fromViewport();
-  vv?.addEventListener("resize", fromViewport);
-  vv?.addEventListener("scroll", fromViewport);
-  window.addEventListener("orientationchange", fromViewport);
-  window.addEventListener("focusin", fromViewport);
-  const late = window.setTimeout(fromViewport, 400);
+  read();
+  vv.addEventListener("resize", read);
+  vv.addEventListener("scroll", read);
+  window.addEventListener("resize", read);
   return () => {
-    window.clearTimeout(late);
-    vv?.removeEventListener("resize", fromViewport);
-    vv?.removeEventListener("scroll", fromViewport);
-    window.removeEventListener("orientationchange", fromViewport);
-    window.removeEventListener("focusin", fromViewport);
+    vv.removeEventListener("resize", read);
+    vv.removeEventListener("scroll", read);
+    window.removeEventListener("resize", read);
   };
 }
 
-type VirtualKeyboard = {
-  overlaysContent: boolean;
-  boundingRect: DOMRect;
-  addEventListener: (type: "geometrychange", fn: () => void) => void;
-  removeEventListener: (type: "geometrychange", fn: () => void) => void;
-};
+/** Alto máximo de la caja y renglones de base, según lo que queda a la vista. */
+export function composerSize(visible: number): { rows: number; max: number } {
+  const rows = visible < 420 ? 1 : 3;
+  return { rows, max: Math.max(rows === 1 ? 44 : 88, Math.round(visible * 0.35)) };
+}

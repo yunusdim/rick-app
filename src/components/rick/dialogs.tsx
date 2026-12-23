@@ -25,6 +25,7 @@ export function Modal({
   if (!open) return null;
   return (
     <div
+      style={{ bottom: "var(--kb, 0px)" }}
       className="fixed inset-0 z-50 flex items-end justify-center bg-bg/75 p-4 sm:items-center"
       role="presentation"
       onClick={dismissible ? onClose : undefined}

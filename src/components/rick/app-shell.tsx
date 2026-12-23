@@ -50,7 +50,7 @@ import { overlap } from "@/lib/rick/tokens";
 import type { ViewId } from "@/lib/rick/types";
 import { computeVce } from "@/lib/rick/vce";
 import { cn, uid } from "@/lib/utils";
-import { watchKeyboard } from "@/lib/rick/keyboard";
+import { composerSize, watchKeyboard } from "@/lib/rick/keyboard";
 import { clientTimeoutMs, presetById, readMotor, motorHasVoice } from "@/lib/rick/motor";
 import { isStaleBuild, remoteBuild } from "@/lib/rick/update";
 import { admitReply } from "@/lib/rick/admit";
@@ -124,7 +124,6 @@ export function RickApp() {
   const [hasOwnerKey, setHasOwnerKey] = useState(false);
   const [motorId, setMotorId] = useState("xai");
   const [keyOpen, setKeyOpen] = useState(false);
-  const [kb, setKb] = useState(0);
   const [stale, setStale] = useState(false);
   const [writer, setWriter] = useState(true);
   const pendingRef = useRef<string | null>(null);
@@ -169,7 +168,7 @@ export function RickApp() {
     setUnlocked(isSessionUnlocked());
   }, [lockEnabled]);
 
-  useEffect(() => watchKeyboard(setKb), []);
+  useEffect(() => watchKeyboard(), []);
 
   useEffect(() => {
     let stop = false;
@@ -952,7 +951,6 @@ export function RickApp() {
                 listening={mic.listening}
                 micSupported={mic.supported}
                 locked={locked}
-                kb={kb}
               />
             </DropCanvas>
           ) : null}
@@ -1093,6 +1091,28 @@ function MesaThread({
     endRef.current?.scrollIntoView({ block: "end" });
   }, [messages.length, streamingId]);
 
+  // Si estabas al final del hilo, abrir el teclado no te lo esconde.
+  const boxRef = useRef<HTMLDivElement>(null);
+  const empty = messages.length === 0;
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    let atEnd = true;
+    const mark = () => {
+      atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    };
+    const seen = new ResizeObserver(() => {
+      if (atEnd) box.scrollTop = box.scrollHeight;
+    });
+    mark();
+    box.addEventListener("scroll", mark, { passive: true });
+    seen.observe(box);
+    return () => {
+      box.removeEventListener("scroll", mark);
+      seen.disconnect();
+    };
+  }, [empty]);
+
   if (messages.length === 0) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
@@ -1115,7 +1135,7 @@ function MesaThread({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 md:px-8">
+    <div ref={boxRef} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 md:px-8">
       {messages.map((m) =>
         m.role === "user" ? (
           <div key={m.id} className="flex justify-end">
@@ -1170,7 +1190,6 @@ function Composer({
   listening,
   micSupported,
   locked,
-  kb,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -1181,15 +1200,23 @@ function Composer({
   listening: boolean;
   micSupported: boolean;
   locked: boolean;
-  kb: number;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
-    const max = Math.max(160, Math.round(window.innerHeight * 0.35));
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, max)}px`;
+    const shell = el?.closest(".rick-shell");
+    if (!el || !shell) return;
+    const fit = () => {
+      const { rows, max } = composerSize(shell.clientHeight);
+      el.rows = rows;
+      el.style.minHeight = rows === 1 ? "44px" : "88px";
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, max)}px`;
+    };
+    fit();
+    const seen = new ResizeObserver(fit);
+    seen.observe(shell);
+    return () => seen.disconnect();
   }, [value]);
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -1208,7 +1235,6 @@ function Composer({
     <form
       onSubmit={submit}
       className="safe-composer px-3 md:px-5"
-      style={{ paddingBottom: `calc(${kb}px + max(0.75rem, env(safe-area-inset-bottom, 0px)))` }}
     >
       <div className="mx-auto w-full max-w-2xl rounded-xl bg-surface p-2 pl-3 shadow-[var(--shadow-border)]">
         <Textarea
@@ -1220,7 +1246,7 @@ function Composer({
           disabled={disabled}
           placeholder={locked ? "Candado puesto — /candado para desbloquear" : "Mensaje, /olvidar, o adjuntá un tema"}
           aria-label="Mensaje"
-          className="min-h-22 text-base"
+          className="text-base"
           enterKeyHint="send"
           onFocus={() => window.scrollTo(0, 0)}
         />
