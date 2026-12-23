@@ -1,6 +1,11 @@
 import { tokens, overlap } from "@/lib/rick/tokens";
 import type { DriftResult, RickMessage } from "@/lib/rick/types";
 
+/** El hilo que mide la deriva: lo que salió, desde el último /drift en este eje. */
+export function driftThread(messages: RickMessage[], since = -1): RickMessage[] {
+  return messages.filter((m) => m.admitted !== false && m.createdAt > since);
+}
+
 export function computeDrift(userTurn: string, messages: RickMessage[]): DriftResult {
   const users = messages.filter((m) => m.role === "user").map((m) => m.content);
   const all = [...users, userTurn];

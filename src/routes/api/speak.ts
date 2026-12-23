@@ -21,7 +21,7 @@ export const Route = createFileRoute("/api/speak")({
           );
         }
 
-        if (!allowSpend(clientIp(request), "speak")) {
+        if (!allowSpend({ ip: clientIp(request), key: motor.key }, "speak")) {
           return Response.json(
             { error: "Tope de voz alcanzado. Esperá un rato." },
             { status: 429 },

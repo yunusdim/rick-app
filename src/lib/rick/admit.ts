@@ -6,6 +6,16 @@ export type Admission =
   | { status: "admitted"; text: string; stop: TransportStop; enforcer: EnforcerDecision; reason: string }
   | { status: "rejected"; text: string; stop: TransportStop; reason: string };
 
+/** Cómo terminó lo que llegó. Sin cierre declarado no se supone un final. */
+export function finalStop(stop: TransportStop, text: string): TransportStop {
+  return stop === "unknown" && !text.trim() ? "empty" : stop;
+}
+
+const STOP_TEXT: Partial<Record<TransportStop, string>> = {
+  unknown: "la respuesta se cortó sin cierre",
+  max_tokens: "la respuesta llegó al tope y quedó cortada",
+};
+
 const VALID_STOP: TransportStop[] = ["end_turn"];
 
 export function admitReply(input: {
@@ -20,7 +30,7 @@ export function admitReply(input: {
       status: "rejected",
       text,
       stop: input.stop,
-      reason: `terminación ${input.stop} — no admitida`,
+      reason: STOP_TEXT[input.stop] ?? `terminación ${input.stop} — no admitida`,
     };
   }
   const enf = enforceMemoryUsage({

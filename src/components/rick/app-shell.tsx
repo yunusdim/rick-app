@@ -31,9 +31,9 @@ import { PERSONA_LIST, PERSONAS, type PersonaId } from "@/lib/chat/personas";
 import { streamChat } from "@/lib/chat/xai";
 import { assemble, orderOk } from "@/lib/rick/assemble";
 import { validateContract } from "@/lib/rick/contract";
-import { contradictionScore, replyCanonScore, CANON_BLOCK, CANON_WARN } from "@/lib/rick/contradiction";
+import { canonNotice, contradictionScore, replyCanonScore, CANON_WARN } from "@/lib/rick/contradiction";
 import { formatDiag } from "@/lib/rick/diag";
-import { computeDrift } from "@/lib/rick/drift";
+import { computeDrift, driftThread } from "@/lib/rick/drift";
 import { isHomeAxis } from "@/lib/rick/factual";
 import { runChecks, runReplyChecks } from "@/lib/rick/govern";
 import {
@@ -51,7 +51,7 @@ import type { ViewId } from "@/lib/rick/types";
 import { computeVce } from "@/lib/rick/vce";
 import { cn, uid } from "@/lib/utils";
 import { watchKeyboard } from "@/lib/rick/keyboard";
-import { clientTimeoutMs, readMotor, motorHasVoice } from "@/lib/rick/motor";
+import { clientTimeoutMs, presetById, readMotor, motorHasVoice } from "@/lib/rick/motor";
 import { isStaleBuild, remoteBuild } from "@/lib/rick/update";
 import { admitReply } from "@/lib/rick/admit";
 import { turnMayCall } from "@/lib/rick/gates";
@@ -128,6 +128,8 @@ export function RickApp() {
   const [stale, setStale] = useState(false);
   const [writer, setWriter] = useState(true);
   const pendingRef = useRef<string | null>(null);
+  /** Texto que no salió por un corte. Vuelve a la caja cuando el operador lo reconoce. */
+  const heldRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const liveRef = useRef("");
   const rafRef = useRef(0);
@@ -208,7 +210,7 @@ export function RickApp() {
       const state = useRick.getState();
       if (serverGrok === false && !readOwnerKey()) {
         setKeyOpen(true);
-        toast.error("Primero la API key de xAI.");
+        toast.error("Primero la API key del motor.");
         return;
       }
       if (!state.identity.trim()) {
@@ -221,10 +223,12 @@ export function RickApp() {
         return;
       }
       if (state.motorBlocked) {
-        toast.error("Motor cambió. /motor para reconocer el modelo nuevo.");
+        heldRef.current = text;
+        toast.error("Motor cambió. /motor ack para seguir con el modelo nuevo.");
         return;
       }
       if (state.driftBlocked) {
+        heldRef.current = text;
         toast.error("Deriva crítica. /drift para continuar.");
         return;
       }
@@ -239,8 +243,9 @@ export function RickApp() {
         .filter((d) => d.kind === "canon" && d.domainId !== active.id && !d.deprecated)
         .map((d) => d.normalized || `${d.title}\n${d.body}`)
         .join("\n");
-      const vce = computeVce(domainMsgs);
-      const drift = computeDrift(text, domainMsgs);
+      const hilo = driftThread(domainMsgs, state.driftSince[active.id]);
+      const vce = computeVce(domainMsgs.filter((m) => m.admitted !== false));
+      const drift = computeDrift(text, hilo);
       const contra = contradictionScore(text, canonText, otherCanon);
       const recorrido = recorridoText(state.domains, state.checks, active.id, state.recorridoSeq);
       const identityPresent = Boolean(state.identity.trim());
@@ -261,7 +266,6 @@ export function RickApp() {
             detail: `CRITICAL · ${drift.reason}`,
           },
         ]);
-        toast.error("Deriva crítica. /drift para continuar.");
       }
 
       const assembled = assemble({
@@ -277,6 +281,7 @@ export function RickApp() {
         diagPrev: state.diagPrev,
         recorrido,
         sessionSummary: state.summaries[active.id] ?? "",
+        summaryCursor: state.summaryCursors[active.id] ?? "",
         focus: state.focus,
         vceInstruction: vce.instruction,
         driftLine: `${drift.risk} · ${drift.type} · ${drift.reason}`,
@@ -292,7 +297,7 @@ export function RickApp() {
       const extraChecks = [
         ...runChecks({
           userTurn: text,
-          messages: domainMsgs,
+          messages: hilo,
           canonCount: canonDocs.length,
           canonText,
           identity: state.identity,
@@ -359,10 +364,7 @@ export function RickApp() {
       ];
       addChecks(extraChecks);
 
-      addMessage({ domainId: active.id, role: "user", content: text, voice: state.voice });
-      bumpTurns();
-      setDraft("");
-
+      const transport = transportOk({ system: assembled.system, messages: [{ content: text }] });
       const gate = turnMayCall({
         driftBlocked: useRick.getState().driftBlocked,
         driftRisk: drift.risk,
@@ -370,19 +372,26 @@ export function RickApp() {
         canonIntegral: assembled.canonIntegral !== false,
         motorBlocked: useRick.getState().motorBlocked,
         orderOk: orden.ok,
-        transportOk: transportOk({ system: assembled.system, messages: [{ content: text }] }).ok,
+        transportOk: transport.ok,
         writer: isWriter(),
       });
+      // Lo que no salió se ve en pantalla, pero no es charla: no entra al paquete ni a las métricas.
+      addMessage({ domainId: active.id, role: "user", content: text, voice: state.voice, admitted: gate.call });
+      bumpTurns();
       if (!gate.call) {
+        const reason = gate.reason === "transporte" ? transport.detail : gate.reason;
+        heldRef.current = text;
         addMessage({
           domainId: active.id,
           role: "assistant",
-          content: `[BLOQUEADO] ${gate.reason}. La respuesta no entra al hilo.`,
+          content: `[BLOQUEADO] ${reason}. La respuesta no entra al hilo.`,
           voice: state.voice,
         });
-        toast.error(gate.reason);
+        toast.error(drift.risk === "CRITICAL" ? "Deriva crítica. /drift para continuar." : reason);
         return;
       }
+      heldRef.current = null;
+      setDraft("");
 
       const assistantId = uid();
       addMessage({
@@ -430,16 +439,20 @@ export function RickApp() {
           lastAssistant: lastAsst,
         });
         const canonHit = replyCanonScore(admission.status === "admitted" ? admission.text : "", canonText);
-        let blocked = admission.status === "rejected";
-        let blockReason = admission.status === "rejected" ? admission.reason : "";
-        if (
-          admission.status === "admitted" &&
-          canonText.trim() &&
-          canonHit > CANON_BLOCK &&
-          contra.score > 0
-        ) {
-          blocked = true;
-          blockReason = `contradicción con canon ${canonHit.toFixed(2)}`;
+        const blocked = admission.status === "rejected";
+        const blockReason = admission.status === "rejected" ? admission.reason : "";
+        if (canonNotice(contra.score, canonHit)) {
+          addChecks([
+            {
+              id: uid(),
+              at: Date.now(),
+              kind: "contradiccion",
+              alert: true,
+              abstain: false,
+              detail: `el mensaje niega algo que toca el canon ${contra.score.toFixed(2)} · la respuesta repite el canon ${canonHit.toFixed(2)}`,
+            },
+          ]);
+          toast("Tu mensaje niega algo que toca el canon. Compará la respuesta.");
         }
 
         addChecks([
@@ -457,7 +470,7 @@ export function RickApp() {
         if (modelName) {
           const motor = setMotor(modelName);
           if (motor.first) toast(`Motor de referencia: ${modelName}`);
-          if (motor.blocked) toast.error(`Motor distinto (${modelName}). /motor para reconocer.`);
+          if (motor.blocked) toast.error(`Motor distinto (${modelName}). /motor ack para seguir.`);
         }
 
         if (blocked) {
@@ -484,18 +497,7 @@ export function RickApp() {
             }
           }
           const sum = maybeSummarize({
-            messages: [
-              ...domainMsgs,
-              {
-                id: assistantId,
-                domainId: active.id,
-                role: "assistant",
-                content: assembledText,
-                voice: state.voice,
-                createdAt: Date.now(),
-                admitted: true,
-              },
-            ],
+            messages: useRick.getState().messages.filter((m) => m.domainId === active.id),
             previous: state.summaries[active.id] ?? "",
             cursor: state.summaryCursors[active.id] ?? "",
             canonText,
@@ -674,8 +676,7 @@ export function RickApp() {
       return true;
     }
     if (key === "drift") {
-      ackDrift();
-      toast("Deriva reconocida.");
+      toast(ackDrift() ? "Deriva reconocida. Se mide desde acá." : "No hay deriva para reconocer.");
       return true;
     }
     if (key === "restaurar") {
@@ -719,9 +720,18 @@ export function RickApp() {
   async function onSubmit() {
     const text = draft.trim();
     if (!text) return;
+    if (!text.startsWith("/")) {
+      await sendText(text);
+      return;
+    }
     setDraft("");
-    if (await handleCommand(text)) return;
-    await sendText(text);
+    await handleCommand(text);
+    const now = useRick.getState();
+    const held = heldRef.current;
+    if (held && !now.motorBlocked && !now.driftBlocked) {
+      heldRef.current = null;
+      setDraft((d) => d || held);
+    }
   }
 
   async function onRecClick() {
@@ -1034,7 +1044,7 @@ export function RickApp() {
           const m = readMotor();
           if (m?.model) primeMotor(m.model);
           if (m?.id) setMotorId(m.id);
-          toast.success(`Motor ${m?.id ?? ""} en este navegador.`);
+          toast.success(`Motor ${(m && presetById(m.id)?.name) || m?.model || ""} en este navegador.`);
         }}
         onCancel={hasOwnerKey ? () => setKeyOpen(false) : undefined}
       />

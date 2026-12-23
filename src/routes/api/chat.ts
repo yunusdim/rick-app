@@ -3,6 +3,7 @@ import { z } from "zod";
 import { envGrokReady, resolveMotor } from "@/lib/rick/resolve-key.server";
 import { motorTuning } from "@/lib/rick/motor";
 import { fetchUpstream, tokenFromUpstream } from "@/lib/rick/upstream.server";
+import { SPEND_KEY_MAX } from "@/lib/rick/spend";
 import { allowSpend, clientIp } from "@/lib/rick/spend.server";
 import { HISTORY_MAX, transportOk } from "@/lib/rick/transport";
 
@@ -32,9 +33,9 @@ export const Route = createFileRoute("/api/chat")({
           );
         }
 
-        if (!allowSpend(clientIp(request), "chat")) {
+        if (!allowSpend({ ip: clientIp(request), key: motor.key }, "chat")) {
           return Response.json(
-            { error: "Tope de gasto alcanzado. Esperá un rato." },
+            { error: `Tope de ${SPEND_KEY_MAX} mensajes cada 10 minutos. Esperá un rato.` },
             { status: 429 },
           );
         }

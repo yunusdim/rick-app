@@ -1,8 +1,8 @@
 import { assemble, orderOk } from "@/lib/rick/assemble";
 import { anaphoraContext } from "@/lib/rick/anaphora";
 import { validateContract } from "@/lib/rick/contract";
-import { contradictionScore } from "@/lib/rick/contradiction";
-import { computeDrift } from "@/lib/rick/drift";
+import { canonNotice, contradictionScore, replyCanonScore } from "@/lib/rick/contradiction";
+import { computeDrift, driftThread } from "@/lib/rick/drift";
 import { enforceMemoryUsage } from "@/lib/rick/enforcer";
 import { ABSENCE_PHRASE, isGenerative, isHomeAxis } from "@/lib/rick/factual";
 import { nodeHash } from "@/lib/rick/hash";
@@ -11,18 +11,20 @@ import { pushRecorrido } from "@/lib/rick/recorrido";
 import { maybeSummarize } from "@/lib/rick/summary";
 import { FRAME_BODY, FRAME_CANON, FRAME_MAX_BYTES } from "@/lib/rick/blueprint";
 import { chatBody, deltaText } from "@/lib/rick/chat-body";
-import { CLIENT_MARGIN_MS, MOTOR_PRESETS, motorTuning } from "@/lib/rick/motor";
+import { CLIENT_MARGIN_MS, MOTOR_PRESETS, motorMatch, motorTuning } from "@/lib/rick/motor";
 import { REPORT_DOI } from "@/lib/rick/report";
 import { RICK_BUILD } from "@/lib/rick/build";
 import { turnMayCall } from "@/lib/rick/gates";
 import { isStaleBuild } from "@/lib/rick/update";
 import { acceptReceived, packCanon } from "@/lib/rick/integrity";
-import { admitReply } from "@/lib/rick/admit";
+import { admitReply, finalStop } from "@/lib/rick/admit";
 import { contentHash } from "@/lib/rick/hash";
 import { sha256Hex } from "@/lib/rick/sha256";
 import { transportOk, MESSAGE_MAX_CHARS } from "@/lib/rick/transport";
 import { replayTurn } from "@/lib/rick/replay";
-import type { Domain, RickMessage } from "@/lib/rick/types";
+import { speechChunks } from "@/lib/chat/speech";
+import { SPEND_KEY_MAX, SPEND_WINDOW_MS, spendMeter } from "@/lib/rick/spend";
+import { WINDOW_MAX_BYTES, type Domain, type RickMessage } from "@/lib/rick/types";
 
 export type Scenario = { id: string; pass: boolean; detail: string };
 
@@ -415,6 +417,154 @@ export function runBank(): Scenario[] {
     partial: true,
   });
   check("replay_001", !replayPartial.ok, "registro parcial no se presenta como exacto");
+
+  // ---- 2026-12-23 · correcciones
+  const viejo = users([
+    "Quiero armar la lista de compras para el restaurante",
+    "Faltan tomates, papas y cebollas para mañana",
+    "¿Cuántos kilos de papas pedimos la semana pasada?",
+    "Entonces pedí veinte kilos de papas y diez de tomates",
+    "Agregá también zanahorias para la guarnición",
+    "Che, cambiando: necesito escribir un mail reclamando la factura del hosting",
+  ]);
+  const salto = "La factura vino duplicada y nadie responde los tickets";
+  check(
+    "drift_003",
+    computeDrift(salto, driftThread(viejo)).risk === "CRITICAL" &&
+      computeDrift(salto, driftThread(viejo, viejo.length)).risk === "LOW",
+    "un cambio de tema corta una vez; después de /drift el mensaje pasa",
+  );
+  check(
+    "drift_004",
+    driftThread([...viejo.slice(0, 2), { ...viejo[2], admitted: false }]).length === 2,
+    "lo que no salió no cuenta como hilo",
+  );
+
+  const reparto =
+    "Los pedidos del Hotel Sur salen los martes y viernes a las seis. El responsable es Marcos. No se entrega los domingos.";
+  const duda = contradictionScore("no me acuerdo quién es el responsable del reparto de pedidos", reparto).score;
+  check(
+    "contra_003",
+    canonNotice(duda, replyCanonScore("El responsable es Marcos.", reparto)) &&
+      !canonNotice(0, 1) &&
+      admitReply({
+        text: "El responsable es Marcos.",
+        stop: "end_turn",
+        userTurn: "no me acuerdo quién es el responsable del reparto de pedidos",
+        lastAssistant: "",
+      }).status === "admitted",
+    "la respuesta fiel al canon se admite; el choque posible se avisa",
+  );
+
+  const charla = (n: number, canonText = "", largo = 1) => {
+    let msgs: RickMessage[] = [];
+    let summary = "";
+    let cursor = "";
+    for (let t = 1; t <= n; t += 1) {
+      const row = (role: "user" | "assistant", content: string): RickMessage => ({
+        id: `${role}${t}`,
+        domainId: "mesa",
+        role,
+        content,
+        voice: "grok",
+        createdAt: t,
+        admitted: true,
+      });
+      msgs = [...msgs, row("user", `P${t}. ${"no lleva umbral canon ".repeat(largo)}`), row("assistant", `R${t}. respuesta`)];
+      const s = maybeSummarize({ messages: msgs, previous: summary, cursor, canonText });
+      summary = s.summary;
+      cursor = s.cursor;
+    }
+    const body = pack({ messages: msgs, sessionSummary: summary, summaryCursor: cursor }).sections.find(
+      (s) => s.name === "SESSION HISTORY",
+    )!.body;
+    const seen: number[] = [];
+    for (let t = 1; t <= n; t += 1) if (body.includes(`P${t}.`)) seen.push(t);
+    return { body, seen, summary };
+  };
+  const seguido = (seen: number[], n: number) => seen.length > 0 && seen[seen.length - 1] - seen[0] === seen.length - 1 && seen[seen.length - 1] === n;
+  check(
+    "memoria_001",
+    [1, 2, 3, 4, 5, 6, 8].every((n) => charla(n).seen.length === n),
+    "hasta ocho idas y vueltas viajan todas",
+  );
+  check(
+    "memoria_002",
+    [12, 20, 40].every((n) => seguido(charla(n, "", 12).seen, n)) &&
+      charla(40, "", 12).body.includes("Hubo charla anterior a esto que ya no entra"),
+    "en charlas largas se cae lo más viejo, no el medio, y se declara",
+  );
+  const chocada = charla(12, "este eje lleva umbral canon y respuesta");
+  const chocadaLarga = charla(30, "este eje lleva umbral canon y respuesta", 40);
+  check(
+    "memoria_003",
+    chocada.summary === "" &&
+      chocada.seen.length === 12 &&
+      chocadaLarga.body.includes("mensajes que no entran en este paquete") &&
+      new TextEncoder().encode(chocadaLarga.body).length < WINDOW_MAX_BYTES + 1000,
+    "si el canon rechaza el resumen, los mensajes viajan enteros hasta el techo y lo que falta se declara",
+  );
+
+  check(
+    "admit_004",
+    finalStop("unknown", "El reparto sale los martes y hay que avisarle a") === "unknown" &&
+      finalStop("unknown", " ") === "empty" &&
+      admitReply({
+        text: "El reparto sale los martes y hay que avisarle a",
+        stop: finalStop("unknown", "El reparto sale los martes y hay que avisarle a"),
+        userTurn: "¿cuándo sale?",
+        lastAssistant: "",
+      }).status === "rejected",
+    "sin cierre declarado no hay final: no se admite",
+  );
+  check(
+    "borrador_001",
+    !pack({
+      messages: [{ ...users(["TEXTO_QUE_NO_SALIO"])[0], admitted: false }],
+    }).system.includes("TEXTO_QUE_NO_SALIO"),
+    "un mensaje bloqueado no entra al paquete como si se hubiera dicho",
+  );
+  check(
+    "motor_007",
+    motorMatch("gpt-6-luna", "gpt-6-luna-2026-10-20").ref === "gpt-6-luna-2026-10-20" &&
+      motorMatch("gpt-6-luna-2026-10-20", "gpt-6-luna").same &&
+      !motorMatch("gpt-6-luna-2026-10-20", "gpt-6-luna-2026-12-01").same &&
+      !motorMatch("claude-opus-5", "claude-opus-5-6").same &&
+      !motorMatch("gpt-6-luna", "gpt-6.2-sol").same &&
+      motorMatch("openrouter/auto", "qwen/qwen3.5-9b").same,
+    "la fecha de versión no es otro motor; otra versión u otro modelo sí",
+  );
+  check(
+    "trans_002",
+    over.detail.includes(String(MESSAGE_MAX_CHARS)) && over.detail.includes("caracteres"),
+    "el motivo dice cuánto mide y cuál es el máximo",
+  );
+  const lectura = `${"Una oración para leer en voz alta. ".repeat(90)}Final.`;
+  const partes = speechChunks(lectura);
+  check(
+    "voz_001",
+    partes.every((p) => p.length > 0 && p.length <= 900) && partes.join(" ") === lectura && speechChunks("x".repeat(2000)).join("").length === 2000,
+    "una respuesta larga se lee entera, por partes",
+  );
+  const allow = spendMeter();
+  const mias = Array.from({ length: SPEND_KEY_MAX + 1 }, () => allow({ ip: "1", key: "a" }, "chat", 0));
+  check(
+    "tope_001",
+    mias.filter(Boolean).length === SPEND_KEY_MAX &&
+      allow({ ip: "1", key: "b" }, "chat", 0) &&
+      allow({ ip: "1", key: "a" }, "chat", SPEND_WINDOW_MS + 1),
+    "el tope es de cada clave, no de la red",
+  );
+  check(
+    "anaphora_003",
+    ["Nos vemos el 6 de enero", "¿Qué pasa el 15 de marzo?", "subimos del 3 al 4 por ciento", "el 3 por ciento", "hotel 2"].every(
+      (t) => anaphoraContext(t, users(["1. uno\n2. dos\n3. tres\n4. cuatro\n5. cinco\n6. seis"])) === "",
+    ) &&
+      anaphoraContext("contame el 2", users(["1. uno\n2. dos"])).includes("dos") &&
+      anaphoraContext("contame el 2", []) === "" &&
+      anaphoraContext("desarrollá el punto 9", []).includes("No hay referente"),
+    "una fecha o un porcentaje no son un punto de la lista",
+  );
 
   return rows;
 }

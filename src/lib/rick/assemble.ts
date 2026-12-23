@@ -1,7 +1,7 @@
 import { PERSONAS, type PersonaId } from "@/lib/chat/personas";
 import { anaphoraContext } from "@/lib/rick/anaphora";
 import { ABSENCE_PHRASE, isGenerative, isHomeAxis } from "@/lib/rick/factual";
-import { clip, overlap } from "@/lib/rick/tokens";
+import { clip, overlap, tailLines } from "@/lib/rick/tokens";
 import type {
   AgendaEvent,
   Assembled,
@@ -13,7 +13,8 @@ import type {
   HandPin,
   RickMessage,
 } from "@/lib/rick/types";
-import { ENTITY_MAX_BYTES, HAND_WINDOW, SESSION_INJECT_WINDOW, STATUS_LABEL } from "@/lib/rick/types";
+import { ENTITY_MAX_BYTES, HAND_WINDOW, SESSION_INJECT_WINDOW, STATUS_LABEL, SUMMARY_INJECT_MAX, WINDOW_MAX_BYTES } from "@/lib/rick/types";
+import { utf8Bytes } from "@/lib/rick/bytes";
 import { FRAME_CANON, FRAME_ID } from "@/lib/rick/blueprint";
 import { packCanon } from "@/lib/rick/integrity";
 import { uid } from "@/lib/utils";
@@ -37,6 +38,29 @@ function section(name: string, status: EpistemicStatus, body: string): Assembled
 
 function wrap(s: AssembledSection) {
   return `${MARK.open(s.name)}\n${s.body}\n`;
+}
+
+/**
+ * Ventana viva: todo lo que el resumen todavía no cubre, del más nuevo al más viejo hasta el techo.
+ * Lo que queda entre el resumen y la ventana se cuenta, para declararlo.
+ */
+export function sessionWindow(
+  messages: RickMessage[],
+  cursor: string,
+): { lines: string[]; omitted: number } {
+  const at = cursor ? messages.findIndex((m) => m.id === cursor) : -1;
+  const from = Math.max(0, Math.min(at + 1, messages.length - SESSION_INJECT_WINDOW));
+  const pending = messages.slice(from);
+  const lines: string[] = [];
+  let used = 0;
+  for (const m of [...pending].reverse()) {
+    const who = m.role === "user" ? "Operador" : `Sistema (voz ${PERSONAS[m.voice].name})`;
+    const line = `${who}: ${clip(m.content, 900)}`;
+    used += utf8Bytes(line) + 2;
+    if (lines.length >= SESSION_INJECT_WINDOW && used > WINDOW_MAX_BYTES) break;
+    lines.unshift(line);
+  }
+  return { lines, omitted: pending.length - lines.length };
 }
 
 const CONTRACT = `Sos el generador de texto de Rick App v9. No sos el entorno ni el estado del sistema.
@@ -65,6 +89,8 @@ export function assemble(input: {
   diagPrev: string;
   recorrido: string;
   sessionSummary: string;
+  /** Último mensaje que el resumen ya cubre. */
+  summaryCursor?: string;
   focus: FocusState | null;
   vceInstruction: string;
   driftLine: string;
@@ -163,21 +189,21 @@ export function assemble(input: {
   }
 
   const domainMsgs = input.messages.filter(
-    (m) => m.domainId === input.domain.id && (m.role === "user" || m.admitted !== false),
+    (m) => m.domainId === input.domain.id && m.admitted !== false,
   );
-  const window = domainMsgs.slice(-SESSION_INJECT_WINDOW);
-  const sessionLines = window.map((m) => {
-    const who = m.role === "user" ? "Operador" : `Sistema (voz ${PERSONAS[m.voice].name})`;
-    return `${who}: ${clip(m.content, 900)}`;
-  });
-  const summaryBit = input.sessionSummary
-    ? `[Resumen previo de la conversación — lo dicho, no verdad establecida]\n${clip(input.sessionSummary, 1800)}\n`
+  const live = sessionWindow(domainMsgs, input.summaryCursor ?? "");
+  const resumen = tailLines(input.sessionSummary, SUMMARY_INJECT_MAX);
+  const summaryBit = resumen.text
+    ? `[Resumen previo de la conversación — lo dicho, no verdad establecida${resumen.cut ? ". Hubo charla anterior a esto que ya no entra" : ""}]\n${resumen.text}\n`
+    : "";
+  const omittedBit = live.omitted
+    ? `[Faltan acá ${live.omitted} mensajes que no entran en este paquete. No los reconstruyas.]\n`
     : "";
   sections.push(
     section(
       "SESSION HISTORY",
       "dicho",
-      `${summaryBit}Ventana de ${SESSION_INJECT_WINDOW} turnos de ${input.domain.name}. Verbatim, sin comprimir.\n${sessionLines.join("\n\n") || "Sin turnos previos."}`,
+      `${summaryBit}${omittedBit}Últimos ${live.lines.length} mensajes de ${input.domain.name}, en orden. Uno que termina en … está recortado a 900 caracteres.\n${live.lines.join("\n\n") || "Sin turnos previos."}`,
     ),
   );
 

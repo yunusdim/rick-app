@@ -15,6 +15,9 @@ export type RickStateExport = {
   focus: FocusState | null;
   driftBlocked: boolean;
   driftReason: string;
+  /** Faltan en las cápsulas anteriores al 2026-12-23. */
+  driftAxis?: string;
+  driftSince?: Record<string, number>;
   motorRef: string;
   motorLast: string;
   motorBlocked: boolean;

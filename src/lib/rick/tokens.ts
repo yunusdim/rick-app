@@ -31,6 +31,14 @@ export function sameness(a: string, b: string): number {
   return n / Math.max(A.size, B.size);
 }
 
+/** Conserva el final del texto, en renglones enteros. */
+export function tailLines(text: string, max: number): { text: string; cut: boolean } {
+  if (text.length <= max) return { text, cut: false };
+  const tail = text.slice(-max);
+  const nl = tail.indexOf("\n");
+  return { text: nl < 0 ? tail : tail.slice(nl + 1), cut: true };
+}
+
 export function clip(text: string, max: number) {
   const t = text.trim();
   if (t.length <= max) return t;

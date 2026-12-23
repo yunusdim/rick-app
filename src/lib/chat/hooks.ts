@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { speechChunks } from "@/lib/chat/speech";
 import { speakText } from "@/lib/chat/xai";
 
 type SpeechRec = {
@@ -90,8 +91,14 @@ export function useSpeaker() {
   const urlRef = useRef<string | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Cada lectura tiene su número: si cambia, la anterior deja de pedir audio. */
+  const turnRef = useRef(0);
+  const releaseRef = useRef<(() => void) | null>(null);
 
   const stop = useCallback(() => {
+    turnRef.current += 1;
+    releaseRef.current?.();
+    releaseRef.current = null;
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.src = "";
@@ -108,19 +115,31 @@ export function useSpeaker() {
   const play = useCallback(
     async (id: string, text: string, voiceId: string) => {
       stop();
+      const turn = turnRef.current;
       setBusy(true);
       setPlayingId(id);
+      const audio = new Audio();
+      audioRef.current = audio;
       try {
-        const blob = await speakText({ text, voiceId });
-        const url = URL.createObjectURL(blob);
-        urlRef.current = url;
-        const audio = new Audio(url);
-        audioRef.current = audio;
-        audio.onended = () => stop();
-        audio.onerror = () => stop();
-        await audio.play();
-        setBusy(false);
+        for (const piece of speechChunks(text)) {
+          const blob = await speakText({ text: piece, voiceId });
+          if (turnRef.current !== turn) return;
+          if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+          urlRef.current = URL.createObjectURL(blob);
+          audio.src = urlRef.current;
+          const ended = new Promise<void>((resolve, reject) => {
+            releaseRef.current = resolve;
+            audio.onended = () => resolve();
+            audio.onerror = () => reject(new Error("El audio no se pudo reproducir."));
+          });
+          await audio.play();
+          setBusy(false);
+          await ended;
+          if (turnRef.current !== turn) return;
+        }
+        stop();
       } catch (err) {
+        if (turnRef.current !== turn) return;
         stop();
         throw err;
       }

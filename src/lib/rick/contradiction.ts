@@ -34,4 +34,9 @@ export function replyCanonScore(reply: string, canon: string) {
   return overlap(normalizeContent(reply), normalizeContent(canon));
 }
 
+/** Aviso, nunca bloqueo: el mensaje niega algo que toca el canon y la respuesta repite el canon. */
+export function canonNotice(userScore: number, canonHit: number): boolean {
+  return userScore > 0 && canonHit > CANON_BLOCK;
+}
+
 export { CANON_BLOCK, CANON_WARN };

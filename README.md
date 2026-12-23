@@ -28,6 +28,21 @@ El hábitat vive adentro: Canon → hábitat. Dice dónde está el modelo y qué
 
 Hasta `647a4af` ese hábitat llevaba además el texto de reconstrucción (5.909 bytes en cada turno), que es lo que describen las revisiones publicadas del informe.
 
+## Cambios respecto del informe · 2026-12-23
+
+El informe describe `edf34e5`. Estas reglas cambiaron después:
+
+- **Eco y repetición:** se miden sobre el texto entero. Los umbrales son los mismos, 0,92 y 0,88.
+- **Deriva:** `/drift` deja pasar el mensaje y la medición arranca de nuevo desde ahí, en ese eje. Lo que no salió no cuenta como hilo. Los umbrales no cambian.
+- **Contradicción con el canon:** avisa, no bloquea. La medida es parecido con el canon, y una respuesta fiel también se parece.
+- **SESSION HISTORY:** lleva todo lo que el resumen todavía no cubre, hasta 9.600 bytes y con un mínimo de 5 mensajes. Lo que falta se declara. El control del resumen contra el canon sigue igual.
+- **Admisión:** una respuesta sin cierre declarado no se admite. El informe ya lo decía; el código la dejaba pasar.
+- **Mensaje bloqueado:** no entra al paquete y el texto queda en la caja.
+- **Motor:** el mismo nombre con fecha de versión es el mismo motor. Con `openrouter/auto` no se compara.
+- **Tope de uso:** 60 mensajes y 60 audios cada 10 minutos por clave, y 240 por dirección. Antes eran 16 y 8 por dirección.
+- **Referentes:** una fecha o un porcentaje no son un punto de la lista.
+- **Voz:** una respuesta larga se lee entera, en partes de hasta 900 caracteres.
+
 ## Cómo citar
 
 Impieri, D. G. (2026). *Rick App: Fail-Closed Context Governance in the Browser*. Zenodo. https://doi.org/10.5281/zenodo.22654842

@@ -26,6 +26,7 @@ import { EMPTY_DIAG } from "@/lib/rick/diag";
 import { FRAME_CANON, FRAME_ID } from "@/lib/rick/blueprint";
 import { acceptReceived } from "@/lib/rick/integrity";
 import { contentHash } from "@/lib/rick/hash";
+import { motorMatch } from "@/lib/rick/motor";
 import { isWriter } from "@/lib/rick/writer";
 import { makeCapsule, parseCapsule } from "@/lib/rick/capsule";
 
@@ -138,6 +139,10 @@ type RickState = {
   motorBlocked: boolean;
   driftBlocked: boolean;
   driftReason: string;
+  /** Eje donde se cortó por deriva. */
+  driftAxis: string;
+  /** Por eje: momento del último /drift. La deriva se mide desde ahí. */
+  driftSince: Record<string, number>;
   persistOk: boolean;
   persistError: string;
   traces: TraceEntry[];
@@ -173,7 +178,7 @@ type RickState = {
   setMotor: (last: string) => { blocked: boolean; first: boolean };
   primeMotor: (name: string) => void;
   ackMotor: () => void;
-  ackDrift: () => void;
+  ackDrift: () => boolean;
   setDriftBlocked: (v: boolean, reason?: string) => void;
   forgetActive: () => ForgetBackup | null;
   restoreBackup: (id: string) => boolean;
@@ -212,6 +217,8 @@ export const useRick = create<RickState>()(
       motorBlocked: false,
       driftBlocked: false,
       driftReason: "",
+      driftAxis: "",
+      driftSince: {},
       persistOk: true,
       persistError: "",
       traces: [],
@@ -411,11 +418,12 @@ export const useRick = create<RickState>()(
           set({ motorRef: last, motorLast: last, motorBlocked: false });
           return { blocked: false, first: true };
         }
-        if (last !== ref) {
+        const match = motorMatch(ref, last);
+        if (!match.same) {
           set({ motorLast: last, motorBlocked: true });
           return { blocked: true, first: false };
         }
-        set({ motorLast: last, motorBlocked: false });
+        set({ motorRef: match.ref, motorLast: last, motorBlocked: false });
         return { blocked: false, first: false };
       },
       primeMotor: (name) => {
@@ -424,11 +432,23 @@ export const useRick = create<RickState>()(
         set({ motorRef: model, motorLast: model, motorBlocked: false });
       },
       ackMotor: () => set({ motorRef: get().motorLast || get().motorRef, motorBlocked: false }),
-      ackDrift: () => set({ driftBlocked: false, driftReason: "" }),
+      ackDrift: () => {
+        const { driftBlocked, driftAxis, activeDomainId, driftSince } = get();
+        if (!driftBlocked) return false;
+        const axis = driftAxis || activeDomainId;
+        set({
+          driftBlocked: false,
+          driftReason: "",
+          driftAxis: "",
+          driftSince: { ...driftSince, [axis]: Date.now() },
+        });
+        return true;
+      },
       setDriftBlocked: (driftBlocked, reason) =>
         set({
           driftBlocked,
           driftReason: driftBlocked ? reason ?? get().driftReason : "",
+          driftAxis: driftBlocked ? get().activeDomainId : "",
         }),
       forgetActive: () => {
         const { activeDomainId, domains, messages, backups, summaries, summaryCursors } = get();
@@ -514,6 +534,8 @@ export const useRick = create<RickState>()(
         motorBlocked: s.motorBlocked,
         driftBlocked: s.driftBlocked,
         driftReason: s.driftReason,
+        driftAxis: s.driftAxis,
+        driftSince: s.driftSince,
         traces: s.traces.slice(0, 80),
         recorridoSeq: s.recorridoSeq,
         persistRev: Date.now(),
@@ -566,6 +588,8 @@ export function exportInstance() {
     focus: s.focus,
     driftBlocked: s.driftBlocked,
     driftReason: s.driftReason,
+    driftAxis: s.driftAxis,
+    driftSince: s.driftSince,
     motorRef: s.motorRef,
     motorLast: s.motorLast,
     motorBlocked: s.motorBlocked,
@@ -589,6 +613,8 @@ export function importInstance(raw: string): { ok: true } | { ok: false; reason:
     focus: d.focus,
     driftBlocked: d.driftBlocked,
     driftReason: d.driftReason,
+    driftAxis: d.driftAxis ?? "",
+    driftSince: d.driftSince ?? {},
     motorRef: d.motorRef,
     motorLast: d.motorLast,
     motorBlocked: d.motorBlocked,

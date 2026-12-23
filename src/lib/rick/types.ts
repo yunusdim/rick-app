@@ -4,9 +4,15 @@ export type ViewId = "mesa" | "agenda" | "grabaciones" | "canon" | "inspect";
 
 export const HOME_AXIS = "mesa";
 export const CANON_WARN = 0.4;
+/** Desde el 2026-12-23 avisa y no bloquea: mide parecido con el canon, no contradicción. */
 export const CANON_BLOCK = 0.8;
 export const SESSION_WINDOW = 10;
+/** Mínimo de mensajes que viajan enteros. */
 export const SESSION_INJECT_WINDOW = 5;
+/** Techo de la ventana viva, en bytes UTF-8. Lo que no entra se declara. */
+export const WINDOW_MAX_BYTES = 9600;
+/** Techo del resumen inyectado, en caracteres. Se conserva lo más nuevo. */
+export const SUMMARY_INJECT_MAX = 1800;
 export const SUMMARY_KEEP = 5;
 export const HAND_WINDOW = 8;
 export const ENTITY_MAX_BYTES = 20000;

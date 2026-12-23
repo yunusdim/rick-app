@@ -1,5 +1,9 @@
 import { contradictionScore } from "@/lib/rick/contradiction";
+import { tailLines } from "@/lib/rick/tokens";
 import { CANON_WARN, SUMMARY_KEEP, SESSION_WINDOW, type RickMessage } from "@/lib/rick/types";
+
+const CANDIDATE_MAX = 2400;
+const STORED_MAX = 3500;
 
 export type SummaryState = {
   text: string;
@@ -22,11 +26,16 @@ export function maybeSummarize(input: {
   if (end <= start) {
     return { summary: input.previous, cursor: input.cursor ?? "", rejected: false, reason: "idempotente" };
   }
-  const interval = live.slice(start, end);
-  const candidate = interval
-    .map((m) => `${m.role === "user" ? "Operador" : "Sistema"}: ${m.content.slice(0, 280)}`)
-    .join("\n")
-    .slice(0, 2400);
+  // Solo mensajes enteros hasta el techo. Los que no entran esperan: la frontera no los pasa.
+  const interval: RickMessage[] = [];
+  let candidate = "";
+  for (const m of live.slice(start, end)) {
+    const line = `${m.role === "user" ? "Operador" : "Sistema"}: ${m.content.replace(/\s+/g, " ").slice(0, 280)}`;
+    const next = candidate ? `${candidate}\n${line}` : line;
+    if (interval.length && next.length > CANDIDATE_MAX) break;
+    candidate = next;
+    interval.push(m);
+  }
 
   if (!candidate.trim()) {
     return { summary: input.previous, cursor: input.cursor ?? "", rejected: false, reason: "vacío" };
@@ -41,7 +50,7 @@ export function maybeSummarize(input: {
       reason: `léxico ${score.toFixed(2)} — frontera no avanza`,
     };
   }
-  const next = input.previous ? `${input.previous}\n${candidate}`.slice(-3500) : candidate;
+  const next = input.previous ? tailLines(`${input.previous}\n${candidate}`, STORED_MAX).text : candidate;
   return {
     summary: next,
     cursor: interval[interval.length - 1]?.id ?? input.cursor ?? "",

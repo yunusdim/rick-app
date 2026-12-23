@@ -1,5 +1,5 @@
 import { ownerKeyHeaders } from "@/lib/rick/owner-key";
-import type { TransportStop } from "@/lib/rick/admit";
+import { finalStop, type TransportStop } from "@/lib/rick/admit";
 
 export type WireMessage = { role: "user" | "assistant"; content: string };
 
@@ -73,9 +73,7 @@ export async function streamChat(input: {
     }
   }
 
-  if (!full.trim() && stop === "unknown") stop = "empty";
-  if (stop === "unknown") stop = "end_turn";
-  return { text: full, model, stop };
+  return { text: full, model, stop: finalStop(stop, full) };
 }
 
 export async function speakText(input: { text: string; voiceId: string; signal?: AbortSignal }) {

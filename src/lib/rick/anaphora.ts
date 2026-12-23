@@ -1,17 +1,20 @@
 import type { RickMessage } from "@/lib/rick/types";
 
-const REF = /(?:punto|item|ítem|n[uú]mero)\s*(\d+)/i;
-const EXPAND = /(?:expand[ií]|desarroll[aá]|el)\s+(\d+)\b/i;
+/** Nombra un punto de una lista: si la lista no está, se declara. */
+const REF = /(?<![\p{L}\d])(?:punto|[ií]tem|n[uú]mero|expand[ií]|desarroll[aá])\s+(?:el\s+)?(\d+)(?![\d.,]*\d)/iu;
+/** «el 3» a secas: solo vale si hay una lista con ese punto y no es una fecha, una hora ni una medida. */
+const BARE = /(?<![\p{L}\d])el\s+(\d+)(?![\d.,:/]*\d)(?!\s*(?:%|por\s+ciento|de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre)))/iu;
 
 export function anaphoraContext(userTurn: string, messages: RickMessage[]): string {
-  const hit = userTurn.match(REF) || userTurn.match(EXPAND);
+  const named = userTurn.match(REF);
+  const hit = named ?? userTurn.match(BARE);
   if (!hit) return "";
   const n = Number(hit[1]);
   if (!Number.isFinite(n) || n < 1) return "";
 
   const last = [...messages].reverse().find((m) => numberedList(m.content).length >= n);
   if (!last) {
-    return `No hay referente para el punto ${n} en el hilo de este eje. No inventes la lista.`;
+    return named ? `No hay referente para el punto ${n} en el hilo de este eje. No inventes la lista.` : "";
   }
   const items = numberedList(last.content);
   const item = items[n - 1];

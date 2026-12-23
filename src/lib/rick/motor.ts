@@ -157,6 +157,23 @@ export function clientTimeoutMs(): number {
   return motorTuning({ engine: m?.id, base, model: m?.model ?? "" }).timeoutMs + CLIENT_MARGIN_MS;
 }
 
+const VERSION_SUFFIX = /^[-@](\d{4}-\d{2}-\d{2}|\d{8}|\d{4})$/;
+
+function isVersionOf(name: string, dated: string): boolean {
+  return dated.startsWith(name) && VERSION_SUFFIX.test(dated.slice(name.length));
+}
+
+/**
+ * ¿Contestó el motor de referencia? El mismo nombre con la fecha de su versión es el mismo motor,
+ * y esa versión queda como referencia: si después cambia, corta.
+ * openrouter/auto elige modelo en cada turno: ahí no hay referencia contra qué comparar.
+ */
+export function motorMatch(ref: string, last: string): { same: boolean; ref: string } {
+  if (ref === "openrouter/auto" || ref === last || isVersionOf(last, ref)) return { same: true, ref };
+  if (isVersionOf(ref, last)) return { same: true, ref: last };
+  return { same: false, ref };
+}
+
 const STORAGE = "rick-motor-v1";
 const KEYS = "rick-motor-keys-v1";
 const LEGACY = "rick-xai-owner-key";
