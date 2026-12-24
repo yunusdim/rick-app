@@ -18,7 +18,7 @@ Los 14 motores de RICK v9 PC vienen listos. La clave se guarda por proveedor.
 | Anthropic | `claude-opus-5-6` · `claude-sonnet-5-6` · `claude-haiku-5-5` |
 | OpenRouter | `qwen3.5-9b` · `qwen3.5-35b-a3b` (en la PC corren en Ollama) |
 
-Si el motor es como Grok, hay chat y voz. Si no, solo lo que ese motor trae. No se finge una voz.
+Todos los motores se pueden escuchar. Grok trae voz propia, y ahí se elige entre esa y la del navegador. Los demás se escuchan con la del navegador, que no usa la clave. La app dice siempre cuál es: no se finge una voz que el motor no tiene.
 
 ## Qué es
 
@@ -44,6 +44,7 @@ El informe describe `edf34e5`. Estas reglas cambiaron después:
 - **Tope de uso:** 60 mensajes y 60 audios cada 10 minutos por clave, y 240 por dirección. Antes eran 16 y 8 por dirección.
 - **Referentes:** una fecha o un porcentaje no son un punto de la lista.
 - **Voz:** una respuesta larga se lee entera, en partes de hasta 900 caracteres.
+- **Voz del navegador:** antes solo hablaban los motores con voz propia. Se busca una voz en castellano, primero la de acá, y las marcas de formato no se leen. La voz de OpenAI (`tts-1`) salió: OpenAI la da de baja el 2027-01-06.
 
 ## Cómo citar
 
@@ -69,7 +70,7 @@ npm run build
 npx tsx -e "import { runBank, bankScore } from './src/lib/rick/bank.ts'; console.log(bankScore(runBank()))"
 ```
 
-Freeze vigente: `freeze-v9-2026-12-24b`. El anterior, `freeze-v9-2026-12-24`, es el mismo código con la fecha vieja en pantalla.
+Freeze vigente: `freeze-v9-2026-12-24c`. Los dos anteriores, `freeze-v9-2026-12-24` y `freeze-v9-2026-12-24b`, no tienen la voz del navegador.
 
 Primer freeze: `freeze-v9-2026-09-08`, en `151d7f4`. El informe de ese freeze confronta `b1df8bb`, treinta y un minutos posterior al commit taggeado: no son el mismo objeto.
 

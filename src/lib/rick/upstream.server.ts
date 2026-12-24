@@ -69,61 +69,29 @@ export function tokenFromUpstream(kind: ResolvedMotor["kind"], event: Record<str
   };
 }
 
-const OPENAI_VOICE: Record<string, string> = {
-  eve: "nova",
-  orion: "onyx",
-  rex: "echo",
-  luna: "shimmer",
-};
-
 export async function fetchTts(
   motor: ResolvedMotor,
   input: { text: string; voiceId: string },
   signal: AbortSignal,
 ): Promise<Response> {
-  if (motor.tts === "none" || motor.tts === "unknown") {
-    return new Response(JSON.stringify({ error: "Este motor no tiene voz. El chat sí." }), {
+  if (motor.tts !== "xai") {
+    return new Response(JSON.stringify({ error: "Este motor no tiene voz propia." }), {
       status: 400,
       headers: { "Content-Type": "application/json" },
     });
   }
 
-  if (motor.tts === "xai") {
-    return fetch(`${motor.base}/tts`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${motor.key}`,
-      },
-      body: JSON.stringify({
-        text: input.text,
-        voice_id: input.voiceId,
-        language: "auto",
-      }),
-      signal,
-    });
-  }
-
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${motor.key}`,
-  };
-  if (motor.base.startsWith("https://openrouter.ai/")) {
-    headers["HTTP-Referer"] = "https://github.com/yunusdim/rick-app";
-    headers["X-Title"] = "Rick App";
-  }
-
-  const voice = OPENAI_VOICE[input.voiceId] ?? "nova";
-
-  return fetch(`${motor.base}/audio/speech`, {
+  return fetch(`${motor.base}/tts`, {
     method: "POST",
-    headers,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${motor.key}`,
+    },
     body: JSON.stringify({
-      model: "tts-1",
-      input: input.text,
-      voice,
+      text: input.text,
+      voice_id: input.voiceId,
+      language: "auto",
     }),
     signal,
   });
 }
-

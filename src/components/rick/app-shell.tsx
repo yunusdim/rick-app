@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
+  ArrowLeftRight,
   ArrowUp,
   CalendarDays,
   Circle,
@@ -51,7 +52,8 @@ import type { ViewId } from "@/lib/rick/types";
 import { computeVce } from "@/lib/rick/vce";
 import { cn, uid } from "@/lib/utils";
 import { composerSize, watchKeyboard } from "@/lib/rick/keyboard";
-import { clientTimeoutMs, presetById, readMotor, motorHasVoice } from "@/lib/rick/motor";
+import { clientTimeoutMs, presetById, readMotor } from "@/lib/rick/motor";
+import { voiceName, voiceSource, voiceSources } from "@/lib/chat/voice";
 import { isStaleBuild, remoteBuild } from "@/lib/rick/update";
 import { admitReply } from "@/lib/rick/admit";
 import { turnMayCall } from "@/lib/rick/gates";
@@ -204,7 +206,10 @@ export function RickApp() {
   const identity = useRick((s) => s.identity);
   const hydrated = useRick((s) => s.hydrated);
   const home = isHomeAxis(domain.id);
-  const hasVoice = motorHasVoice(motorId);
+  const voiceFrom = useRick((s) => s.voiceFrom);
+  const setVoiceFrom = useRick((s) => s.setVoiceFrom);
+  const voices = voiceSources(motorId, speaker.browser);
+  const speakFrom = voiceSource(motorId, voiceFrom, speaker.browser);
   const grokReady = serverGrok === true || hasOwnerKey;
   const needsKey = serverGrok === false && !hasOwnerKey;
   const needsIdentity = grokReady && hydrated && !identity.trim();
@@ -566,20 +571,20 @@ export function RickApp() {
       const finalText = finalMsg?.content ?? "";
       if (
         useRick.getState().autoSpeak &&
-        hasVoice &&
+        speakFrom &&
         finalMsg?.admitted &&
         finalText.trim() &&
         !finalText.startsWith("[BLOQUEADO]") &&
         !finalText.startsWith("[NO ADMITIDO]")
       ) {
         try {
-          await speaker.play(assistantId, finalText, PERSONAS[state.voice].voiceId);
-        } catch {
-          toast.error("No pude hablar ahora.");
+          await speaker.play(assistantId, finalText, { source: speakFrom, voiceId: PERSONAS[state.voice].voiceId });
+        } catch (err) {
+          toast.error(voiceError(err, voices.length > 1 && speakFrom === "motor"));
         }
       }
     },
-    [addChecks, addMessage, bumpTurns, bumpUsage, busy, hasVoice, patchMessage, serverGrok, setDiag, setDriftBlocked, setLastAssembled, setMotor, setSummary, speaker],
+    [addChecks, addMessage, bumpTurns, bumpUsage, busy, patchMessage, serverGrok, setDiag, setDriftBlocked, setLastAssembled, setMotor, setSummary, speakFrom, speaker, voices.length],
   );
 
   const mic = useMic((text) => setDraft((d) => (d ? `${d} ${text}` : text)));
@@ -866,7 +871,7 @@ export function RickApp() {
                 {recorder.recording ? <Square className="size-4" /> : <Mic className="size-4" />}
               </Button>
             </Tooltip>
-            {hasVoice ? (
+            {speakFrom ? (
             <Tooltip content={autoSpeak ? "No leer en voz alta" : "Leer respuestas"}>
               <Button variant="ghost" size="iconSm" aria-label="Voz" onClick={() => setAutoSpeak(!autoSpeak)}>
                 {autoSpeak ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
@@ -904,6 +909,24 @@ export function RickApp() {
                   >
                     {identity.trim() ? "Personalidad cargada" : "Cargar personalidad"}
                   </button>
+                  {speakFrom && voices.length > 1 ? (
+                    <button
+                      type="button"
+                      aria-label={`Voz: ${voiceName(speakFrom)}. Tocá para cambiarla.`}
+                      onClick={() => {
+                        const next = speakFrom === "motor" ? "navegador" : "motor";
+                        speaker.stop();
+                        setVoiceFrom(next);
+                        toast(`Voz: ${voiceName(next)}.`);
+                      }}
+                      className="flex shrink-0 items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-xs text-muted hover:text-fg"
+                    >
+                      Voz: {voiceName(speakFrom)}
+                      <ArrowLeftRight className="size-3" />
+                    </button>
+                  ) : speakFrom ? (
+                    <span className="shrink-0 px-1.5 py-1 text-xs text-subtle">Voz: {voiceName(speakFrom)}</span>
+                  ) : null}
                   {topicDocs.length ? (
                     topicDocs.slice(0, 6).map((d) => (
                       <button
@@ -933,10 +956,11 @@ export function RickApp() {
                 locked={locked}
                 home={home}
                 awaitingIdentity={needsIdentity}
-                canSpeak={hasVoice}
+                canSpeak={Boolean(speakFrom)}
                 onSpeak={(id, content, v) => {
-                  void speaker.play(id, content, PERSONAS[v].voiceId).catch(() => {
-                    toast.error("No pude hablar ahora.");
+                  if (!speakFrom) return;
+                  void speaker.play(id, content, { source: speakFrom, voiceId: PERSONAS[v].voiceId }).catch((err) => {
+                    toast.error(voiceError(err, voices.length > 1 && speakFrom === "motor"));
                   });
                 }}
                 onStop={speaker.stop}
@@ -1059,6 +1083,12 @@ export function RickApp() {
       <IdentityDialog open={needsIdentity && !keyOpen} />
     </TooltipProvider>
   );
+}
+
+/** Dice por qué no habló y, si hay otra voz, cómo pasar a ella. */
+function voiceError(err: unknown, otherVoice: boolean): string {
+  const why = err instanceof Error && err.message ? err.message : "No pude hablar ahora.";
+  return otherVoice ? `${why} Podés pasar a la del navegador en «Voz».` : why;
 }
 
 function MesaThread({

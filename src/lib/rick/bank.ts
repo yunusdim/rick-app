@@ -25,6 +25,7 @@ import { sha256Hex } from "@/lib/rick/sha256";
 import { transportOk, MESSAGE_MAX_CHARS } from "@/lib/rick/transport";
 import { replayTurn } from "@/lib/rick/replay";
 import { speechChunks } from "@/lib/chat/speech";
+import { BROWSER_CHUNK, browserChunks, pickVoice, voiceSource, voiceSources } from "@/lib/chat/voice";
 import { SPEND_KEY_MAX, SPEND_WINDOW_MS, spendMeter } from "@/lib/rick/spend";
 import { WINDOW_MAX_BYTES, type Domain, type RickMessage } from "@/lib/rick/types";
 
@@ -601,6 +602,37 @@ export function runBank(): Scenario[] {
     "voz_001",
     partes.every((p) => p.length > 0 && p.length <= 900) && partes.join(" ") === lectura && speechChunks("x".repeat(2000)).join("").length === 2000,
     "una respuesta larga se lee entera, por partes",
+  );
+  const conVozPropia = MOTOR_PRESETS.filter((p) => p.v9 && voiceSources(p.id, true).includes("motor")).map((p) => p.v9);
+  check(
+    "voz_002",
+    MOTOR_PRESETS.every((p) => voiceSource(p.id, "navegador", true) === "navegador") &&
+      conVozPropia.join() === "grok-4.7,grok-4.3",
+    "con la voz del navegador hablan todos los motores; voz propia, solo los de Grok",
+  );
+  check(
+    "voz_003",
+    voiceSource("v9-grok-47", "motor", true) === "motor" &&
+      voiceSource("v9-luna", "motor", true) === "navegador" &&
+      voiceSource("v9-opus", "motor", true) === "navegador" &&
+      voiceSource("v9-grok-47", "navegador", false) === "motor" &&
+      voiceSource("v9-luna", "navegador", false) === null,
+    "se usa la voz elegida si está; sin ninguna voz no se ofrece",
+  );
+  const dicho = browserChunks(`## Título\n\n- **uno** con *énfasis*\n- 2 * 3 = 6\n***\n${lectura}`);
+  check(
+    "voz_004",
+    dicho.slice(0, 3).join("|") === "Título|uno con énfasis|2 * 3 = 6" &&
+      dicho.every((p) => p.length <= BROWSER_CHUNK) &&
+      dicho.slice(3).join(" ") === lectura,
+    "el navegador lee todas las palabras y ninguna marca de formato",
+  );
+  check(
+    "voz_005",
+    pickVoice([{ lang: "en-US" }, { lang: "es_ES" }, { lang: "es_US" }])?.lang === "es_US" &&
+      pickVoice([{ lang: "es-ES" }, { lang: "es-AR" }])?.lang === "es-AR" &&
+      pickVoice([{ lang: "en-US" }]) === null,
+    "primero la voz de acá, después el resto del castellano",
   );
   const allow = spendMeter();
   const mias = Array.from({ length: SPEND_KEY_MAX + 1 }, () => allow({ ip: "1", key: "a" }, "chat", 0));

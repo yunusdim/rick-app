@@ -306,7 +306,7 @@ export function ApiKeyDialog({
     <Modal
       open={open}
       title="Motor"
-      body="Si el motor es como Grok, tiene chat y voz. Si no, solo lo que ese motor trae. La clave queda en este navegador."
+      body="Grok trae voz propia. Los demás se escuchan con la voz de este navegador. La clave queda en este navegador."
       onClose={onCancel ?? (() => undefined)}
       dismissible={Boolean(onCancel)}
     >
