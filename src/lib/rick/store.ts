@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { uid } from "@/lib/utils";
 import type { PersonaId } from "@/lib/chat/personas";
-import type { VoiceSource } from "@/lib/chat/voice";
+import type { VoiceChoice, VoiceSource } from "@/lib/chat/voice";
 import { parseDomainName } from "@/lib/rick/domain";
 import { nodeHash } from "@/lib/rick/hash";
 import { normalizeContent } from "@/lib/rick/normalize";
@@ -27,7 +27,7 @@ import { EMPTY_DIAG } from "@/lib/rick/diag";
 import { FRAME_CANON, FRAME_ID } from "@/lib/rick/blueprint";
 import { acceptReceived } from "@/lib/rick/integrity";
 import { contentHash } from "@/lib/rick/hash";
-import { motorMatch } from "@/lib/rick/motor";
+import { motorMatch, type TtsKind } from "@/lib/rick/motor";
 import { isWriter } from "@/lib/rick/writer";
 import { makeCapsule, parseCapsule } from "@/lib/rick/capsule";
 
@@ -151,8 +151,8 @@ type RickState = {
   backups: ForgetBackup[];
   voice: PersonaId;
   autoSpeak: boolean;
-  /** Voz elegida cuando el motor también trae la suya. */
-  voiceFrom: VoiceSource;
+  /** Voz elegida en los motores que traen la suya. */
+  voiceChoice: VoiceChoice;
   lockEnabled: boolean;
   pinSalt: string;
   pinHash: string;
@@ -179,7 +179,7 @@ type RickState = {
   setIdentity: (text: string) => void;
   setVoice: (voice: PersonaId) => void;
   setAutoSpeak: (value: boolean) => void;
-  setVoiceFrom: (value: VoiceSource) => void;
+  setVoiceChoice: (kind: TtsKind, source: VoiceSource) => void;
   setLastAssembled: (assembled: Assembled) => void;
   switchDomain: (id: string) => void;
   addDomain: (name: string) => { ok: true } | { ok: false; error: string };
@@ -232,7 +232,7 @@ export const useRick = create<RickState>()(
       backups: [],
       voice: "grok",
       autoSpeak: false,
-      voiceFrom: "motor",
+      voiceChoice: {},
       lockEnabled: false,
       pinSalt: "",
       pinHash: "",
@@ -257,7 +257,7 @@ export const useRick = create<RickState>()(
       setIdentity: (identity) => set({ identity: identity.slice(0, 40000) }),
       setVoice: (voice) => set({ voice }),
       setAutoSpeak: (autoSpeak) => set({ autoSpeak }),
-      setVoiceFrom: (voiceFrom) => set({ voiceFrom }),
+      setVoiceChoice: (kind, source) => set({ voiceChoice: { ...get().voiceChoice, [kind]: source } }),
       setLastAssembled: (assembled) => {
         const history = [assembled, ...get().assemblyHistory].slice(0, 12);
         set({ lastAssembled: assembled, assemblyHistory: history });
@@ -551,7 +551,7 @@ export const useRick = create<RickState>()(
         backups: s.backups.slice(0, 8),
         voice: s.voice,
         autoSpeak: s.autoSpeak,
-        voiceFrom: s.voiceFrom,
+        voiceChoice: s.voiceChoice,
         lockEnabled: s.lockEnabled,
         pinSalt: s.pinSalt,
         pinHash: s.pinHash,

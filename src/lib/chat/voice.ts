@@ -1,8 +1,10 @@
 import { speechChunks } from "@/lib/chat/speech";
-import { motorHasVoice } from "@/lib/rick/motor";
+import { motorVoice, type TtsKind } from "@/lib/rick/motor";
 
 /** De quién es la voz que se oye: la del motor o la que trae el navegador. */
 export type VoiceSource = "motor" | "navegador";
+/** Lo que eligió el operador, por cada voz propia. Sin elegir: Grok con la suya, el resto con la del navegador. */
+export type VoiceChoice = Partial<Record<TtsKind, VoiceSource>>;
 
 /** Orden en que se busca una voz en castellano. El mismo de RICK WEB. */
 export const VOICE_LANGS = ["es-AR", "es-US", "es-MX", "es-ES", "es"] as const;
@@ -15,21 +17,19 @@ export const VOICE_BASE_MS = 5000;
 export const VOICE_PER_CHAR_MS = 120;
 
 /** Voces que se pueden elegir con este motor en este navegador. */
-export function voiceSources(motorId: string, browser: boolean): VoiceSource[] {
+export function voiceSources(motorId: string, browser: boolean, now = Date.now()): VoiceSource[] {
   const out: VoiceSource[] = [];
-  if (motorHasVoice(motorId)) out.push("motor");
+  if (motorVoice(motorId, now) !== "none") out.push("motor");
   if (browser) out.push("navegador");
   return out;
 }
 
-/** La que se usa: la elegida si está, si no la que haya. null: no hay voz y no se ofrece. */
-export function voiceSource(motorId: string, chosen: VoiceSource, browser: boolean): VoiceSource | null {
-  const all = voiceSources(motorId, browser);
-  return all.includes(chosen) ? chosen : (all[0] ?? null);
-}
-
-export function voiceName(source: VoiceSource): string {
-  return source === "motor" ? "Grok" : "navegador";
+/** La que se usa: la elegida si está, si no la que haya. null: no hay ninguna. */
+export function voiceSource(motorId: string, choice: VoiceChoice, browser: boolean, now = Date.now()): VoiceSource | null {
+  const all = voiceSources(motorId, browser, now);
+  const kind = motorVoice(motorId, now);
+  const wanted = choice[kind] ?? (kind === "xai" ? "motor" : "navegador");
+  return all.includes(wanted) ? wanted : (all[0] ?? null);
 }
 
 /** Primera voz en castellano según el orden declarado. null: la decide el navegador. */

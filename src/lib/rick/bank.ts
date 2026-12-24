@@ -11,7 +11,7 @@ import { pushRecorrido } from "@/lib/rick/recorrido";
 import { maybeSummarize } from "@/lib/rick/summary";
 import { FRAME_BODY, FRAME_CANON, FRAME_MAX_BYTES } from "@/lib/rick/blueprint";
 import { chatBody, deltaText } from "@/lib/rick/chat-body";
-import { CLIENT_MARGIN_MS, MOTOR_PRESETS, motorMatch, motorTuning } from "@/lib/rick/motor";
+import { CLIENT_MARGIN_MS, MOTOR_PRESETS, OPENAI_VOICE_END, motorMatch, motorTuning } from "@/lib/rick/motor";
 import { REPORT_DOI } from "@/lib/rick/report";
 import { RICK_BUILD } from "@/lib/rick/build";
 import { turnMayCall } from "@/lib/rick/gates";
@@ -603,21 +603,32 @@ export function runBank(): Scenario[] {
     partes.every((p) => p.length > 0 && p.length <= 900) && partes.join(" ") === lectura && speechChunks("x".repeat(2000)).join("").length === 2000,
     "una respuesta larga se lee entera, por partes",
   );
-  const conVozPropia = MOTOR_PRESETS.filter((p) => p.v9 && voiceSources(p.id, true).includes("motor")).map((p) => p.v9);
+  const antes = OPENAI_VOICE_END - 1;
+  const propias = (now: number) => MOTOR_PRESETS.filter((p) => p.v9 && voiceSources(p.id, true, now).includes("motor")).map((p) => p.group);
   check(
     "voz_002",
-    MOTOR_PRESETS.every((p) => voiceSource(p.id, "navegador", true) === "navegador") &&
-      conVozPropia.join() === "grok-4.7,grok-4.3",
-    "con la voz del navegador hablan todos los motores; voz propia, solo los de Grok",
+    MOTOR_PRESETS.every((p) => voiceSources(p.id, true, antes).includes("navegador")) &&
+      propias(antes).filter((g) => g === "OpenAI").length === 7 &&
+      propias(antes).filter((g) => g === "xAI").length === 2 &&
+      propias(antes).length === 9,
+    "todos hablan con la voz del navegador; Grok y OpenAI además traen la suya",
   );
   check(
     "voz_003",
-    voiceSource("v9-grok-47", "motor", true) === "motor" &&
-      voiceSource("v9-luna", "motor", true) === "navegador" &&
-      voiceSource("v9-opus", "motor", true) === "navegador" &&
-      voiceSource("v9-grok-47", "navegador", false) === "motor" &&
-      voiceSource("v9-luna", "navegador", false) === null,
-    "se usa la voz elegida si está; sin ninguna voz no se ofrece",
+    voiceSource("v9-grok-47", {}, true, antes) === "motor" &&
+      voiceSource("v9-luna", {}, true, antes) === "navegador" &&
+      voiceSource("v9-luna", { openai: "motor" }, true, antes) === "motor" &&
+      voiceSource("v9-grok-47", { xai: "navegador" }, true, antes) === "navegador" &&
+      voiceSource("v9-luna", { xai: "motor" }, true, antes) === "navegador" &&
+      voiceSource("v9-opus", { openai: "motor", xai: "motor" }, true, antes) === "navegador" &&
+      voiceSource("v9-grok-47", { xai: "navegador" }, false, antes) === "motor" &&
+      voiceSource("v9-opus", {}, false, antes) === null,
+    "sin elegir, Grok con su voz y el resto con la del navegador; lo elegido vale para ese proveedor",
+  );
+  check(
+    "voz_006",
+    propias(OPENAI_VOICE_END).join() === "xAI,xAI" && voiceSource("v9-luna", { openai: "motor" }, true, OPENAI_VOICE_END) === "navegador",
+    "el día que OpenAI apaga su voz, sus motores pasan solos a la del navegador",
   );
   const dicho = browserChunks(`## Título\n\n- **uno** con *énfasis*\n- 2 * 3 = 6\n***\n${lectura}`);
   check(

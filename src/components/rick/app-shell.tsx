@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
-  ArrowLeftRight,
   ArrowUp,
   CalendarDays,
+  ChevronDown,
   Circle,
   FileText,
   KeyRound,
@@ -52,8 +52,8 @@ import type { ViewId } from "@/lib/rick/types";
 import { computeVce } from "@/lib/rick/vce";
 import { cn, uid } from "@/lib/utils";
 import { composerSize, watchKeyboard } from "@/lib/rick/keyboard";
-import { clientTimeoutMs, presetById, readMotor } from "@/lib/rick/motor";
-import { voiceName, voiceSource, voiceSources } from "@/lib/chat/voice";
+import { clientTimeoutMs, motorVoice, presetById, readMotor } from "@/lib/rick/motor";
+import { voiceSource, voiceSources, type VoiceSource } from "@/lib/chat/voice";
 import { isStaleBuild, remoteBuild } from "@/lib/rick/update";
 import { admitReply } from "@/lib/rick/admit";
 import { turnMayCall } from "@/lib/rick/gates";
@@ -206,10 +206,10 @@ export function RickApp() {
   const identity = useRick((s) => s.identity);
   const hydrated = useRick((s) => s.hydrated);
   const home = isHomeAxis(domain.id);
-  const voiceFrom = useRick((s) => s.voiceFrom);
-  const setVoiceFrom = useRick((s) => s.setVoiceFrom);
+  const voiceChoice = useRick((s) => s.voiceChoice);
+  const setVoiceChoice = useRick((s) => s.setVoiceChoice);
   const voices = voiceSources(motorId, speaker.browser);
-  const speakFrom = voiceSource(motorId, voiceFrom, speaker.browser);
+  const speakFrom = voiceSource(motorId, voiceChoice, speaker.browser);
   const grokReady = serverGrok === true || hasOwnerKey;
   const needsKey = serverGrok === false && !hasOwnerKey;
   const needsIdentity = grokReady && hydrated && !identity.trim();
@@ -909,24 +909,6 @@ export function RickApp() {
                   >
                     {identity.trim() ? "Personalidad cargada" : "Cargar personalidad"}
                   </button>
-                  {speakFrom && voices.length > 1 ? (
-                    <button
-                      type="button"
-                      aria-label={`Voz: ${voiceName(speakFrom)}. Tocá para cambiarla.`}
-                      onClick={() => {
-                        const next = speakFrom === "motor" ? "navegador" : "motor";
-                        speaker.stop();
-                        setVoiceFrom(next);
-                        toast(`Voz: ${voiceName(next)}.`);
-                      }}
-                      className="flex shrink-0 items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-xs text-muted hover:text-fg"
-                    >
-                      Voz: {voiceName(speakFrom)}
-                      <ArrowLeftRight className="size-3" />
-                    </button>
-                  ) : speakFrom ? (
-                    <span className="shrink-0 px-1.5 py-1 text-xs text-subtle">Voz: {voiceName(speakFrom)}</span>
-                  ) : null}
                   {topicDocs.length ? (
                     topicDocs.slice(0, 6).map((d) => (
                       <button
@@ -975,6 +957,12 @@ export function RickApp() {
                 listening={mic.listening}
                 micSupported={mic.supported}
                 locked={locked}
+                voice={speakFrom}
+                voices={voices}
+                onVoice={(next) => {
+                  speaker.stop();
+                  setVoiceChoice(motorVoice(motorId), next);
+                }}
               />
             </DropCanvas>
           ) : null}
@@ -1088,7 +1076,7 @@ export function RickApp() {
 /** Dice por qué no habló y, si hay otra voz, cómo pasar a ella. */
 function voiceError(err: unknown, otherVoice: boolean): string {
   const why = err instanceof Error && err.message ? err.message : "No pude hablar ahora.";
-  return otherVoice ? `${why} Podés pasar a la del navegador en «Voz».` : why;
+  return otherVoice ? `${why} Podés pasar a Navegador, al lado del micrófono.` : why;
 }
 
 function MesaThread({
@@ -1210,6 +1198,39 @@ function MesaThread({
   );
 }
 
+/** Selector de voz: la del modelo o la del navegador. La que no se puede usar se ve apagada. */
+function VoiceSelect({
+  value,
+  options,
+  onPick,
+}: {
+  value: VoiceSource | null;
+  options: VoiceSource[];
+  onPick: (v: VoiceSource) => void;
+}) {
+  return (
+    <span className="relative flex items-center">
+      <Volume2 className="pointer-events-none absolute left-2.5 size-3.5 text-muted" />
+      <select
+        aria-label="Voz"
+        value={value ?? ""}
+        disabled={!value}
+        onChange={(e) => onPick(e.target.value as VoiceSource)}
+        className="h-9 appearance-none rounded-full bg-surface-2 pr-7 pl-7.5 text-xs text-fg disabled:text-subtle"
+      >
+        {value ? null : <option value="">Sin voz</option>}
+        <option value="motor" disabled={!options.includes("motor")}>
+          Modelo
+        </option>
+        <option value="navegador" disabled={!options.includes("navegador")}>
+          Navegador
+        </option>
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-2.5 size-3 text-muted" />
+    </span>
+  );
+}
+
 function Composer({
   value,
   onChange,
@@ -1220,6 +1241,9 @@ function Composer({
   listening,
   micSupported,
   locked,
+  voice,
+  voices,
+  onVoice,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -1230,6 +1254,10 @@ function Composer({
   listening: boolean;
   micSupported: boolean;
   locked: boolean;
+  /** Voz con la que se lee. null: no hay ninguna. */
+  voice: VoiceSource | null;
+  voices: VoiceSource[];
+  onVoice: (v: VoiceSource) => void;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -1280,12 +1308,13 @@ function Composer({
           enterKeyHint="send"
           onFocus={() => window.scrollTo(0, 0)}
         />
-        <div className="flex items-center justify-between px-1 pb-1">
-          <p className="text-xs text-subtle">
+        <div className="flex flex-wrap items-center justify-end px-1 pb-1">
+          <p className="mr-auto text-xs whitespace-nowrap text-subtle">
             {locked ? "La entidad no gasta" : listening ? "Te escucho…" : "Clip = tema al canon · Enter envía"}
           </p>
           <div className="flex gap-1">
             <AttachButton domainId={domainId} kind="canon" iconOnly label="Adjuntar tema al canon" />
+            <VoiceSelect value={voice} options={voices} onPick={onVoice} />
             {micSupported ? (
               <Button type="button" variant="ghost" size="iconSm" onClick={onMic} aria-label="Hablar">
                 {listening ? <Square className="size-4" /> : <Mic className="size-4" />}

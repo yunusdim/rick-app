@@ -1,6 +1,6 @@
 export type MotorKind = "openai" | "anthropic";
 /** Voz propia del motor. Sin voz propia se escucha con la del navegador. */
-export type TtsKind = "xai" | "none";
+export type TtsKind = "xai" | "openai" | "none";
 export type MotorGroup = "OpenAI" | "xAI" | "Anthropic" | "Qwen" | "Otros";
 
 export type MotorPreset = {
@@ -20,7 +20,7 @@ export type MotorPreset = {
   flex?: boolean;
 };
 
-const OPENAI = { base: "https://api.openai.com/v1", kind: "openai", tts: "none", group: "OpenAI" } as const;
+const OPENAI = { base: "https://api.openai.com/v1", kind: "openai", tts: "openai", group: "OpenAI" } as const;
 const XAI = { base: "https://api.x.ai/v1", kind: "openai", tts: "xai", group: "xAI" } as const;
 const ANTHROPIC = { base: "https://api.anthropic.com/v1", kind: "anthropic", tts: "none", group: "Anthropic" } as const;
 const QWEN = { base: "https://openrouter.ai/api/v1", kind: "openai", tts: "none", group: "Qwen", effort: "none" } as const;
@@ -51,7 +51,7 @@ export const MOTOR_PRESETS: MotorPreset[] = [
   { id: "custom", name: "Custom", base: "", model: "", kind: "openai", tts: "none", group: "Otros" },
   // Presets viejos: quien los guardó en su navegador sigue entrando con su modelo.
   { id: "xai", name: "xAI", base: XAI.base, model: "grok-4.5", kind: "openai", tts: "xai" },
-  { id: "openai", name: "OpenAI", base: OPENAI.base, model: "gpt-6-luna", kind: "openai", tts: "none" },
+  { id: "openai", name: "OpenAI", base: OPENAI.base, model: "gpt-6-luna", kind: "openai", tts: "openai" },
   { id: "anthropic", name: "Anthropic", base: ANTHROPIC.base, model: "claude-sonnet-5-6", kind: "anthropic", tts: "none" },
 ];
 
@@ -272,15 +272,17 @@ export function hasMotor(): boolean {
   return Boolean(readMotor()?.key);
 }
 
-/** Si el motor trae voz propia. La del navegador se decide en `voice.ts`. */
-export function motorHasVoice(id?: string): boolean {
-  const engine = id || readMotor()?.id || "";
-  const p = presetById(engine);
-  return p?.tts === "xai";
+/** OpenAI da de baja su voz (`tts-1`) ese día. Desde ahí sus motores quedan sin voz propia. */
+export const OPENAI_VOICE_END = Date.UTC(2027, 0, 6);
+
+/** Qué voz propia trae el motor en esa fecha. La del navegador se decide en `voice.ts`. */
+export function motorVoice(id: string, now = Date.now()): TtsKind {
+  const tts = presetById(id)?.tts ?? "none";
+  return tts === "openai" && now >= OPENAI_VOICE_END ? "none" : tts;
 }
 
 export function motorCapLabel(id: string): string {
-  return motorHasVoice(id) ? "voz propia" : "";
+  return motorVoice(id) === "none" ? "" : "voz propia";
 }
 
 export function motorHeaders(): HeadersInit {

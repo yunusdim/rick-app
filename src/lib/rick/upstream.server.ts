@@ -69,11 +69,34 @@ export function tokenFromUpstream(kind: ResolvedMotor["kind"], event: Record<str
   };
 }
 
+const OPENAI_VOICE: Record<string, string> = {
+  eve: "nova",
+  orion: "onyx",
+  rex: "echo",
+  luna: "shimmer",
+};
+
 export async function fetchTts(
   motor: ResolvedMotor,
   input: { text: string; voiceId: string },
   signal: AbortSignal,
 ): Promise<Response> {
+  if (motor.tts === "openai") {
+    return fetch(`${motor.base}/audio/speech`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${motor.key}`,
+      },
+      body: JSON.stringify({
+        model: "tts-1",
+        input: input.text,
+        voice: OPENAI_VOICE[input.voiceId] ?? "nova",
+      }),
+      signal,
+    });
+  }
+
   if (motor.tts !== "xai") {
     return new Response(JSON.stringify({ error: "Este motor no tiene voz propia." }), {
       status: 400,

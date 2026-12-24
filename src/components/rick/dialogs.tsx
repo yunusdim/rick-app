@@ -306,7 +306,7 @@ export function ApiKeyDialog({
     <Modal
       open={open}
       title="Motor"
-      body="Grok trae voz propia. Los demás se escuchan con la voz de este navegador. La clave queda en este navegador."
+      body="Los que traen voz propia lo dicen. Todos se pueden escuchar con la voz de este navegador. La clave queda en este navegador."
       onClose={onCancel ?? (() => undefined)}
       dismissible={Boolean(onCancel)}
     >
