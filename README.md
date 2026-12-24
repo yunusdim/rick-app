@@ -1,6 +1,6 @@
 # Rick App
 
-Instancia de RICK Runtime v9. Freeze 2026-09-08. El informe vigente confronta `edf34e5`, 2026-09-10.
+Instancia de RICK Runtime v9. Freeze 2026-12-24. El informe vigente confronta `edf34e5`, 2026-09-10.
 
 El entorno arma el turno. El modelo solo genera texto. Cada quien trae su propia API key.
 
@@ -69,7 +69,9 @@ npm run build
 npx tsx -e "import { runBank, bankScore } from './src/lib/rick/bank.ts'; console.log(bankScore(runBank()))"
 ```
 
-Tag de freeze: `freeze-v9-2026-09-08`, en `151d7f4`. El informe del freeze confronta `b1df8bb`, treinta y un minutos posterior al commit taggeado: no son el mismo objeto.
+Freeze vigente: `freeze-v9-2026-12-24b`. El anterior, `freeze-v9-2026-12-24`, es el mismo código con la fecha vieja en pantalla.
+
+Primer freeze: `freeze-v9-2026-09-08`, en `151d7f4`. El informe de ese freeze confronta `b1df8bb`, treinta y un minutos posterior al commit taggeado: no son el mismo objeto.
 
 La revisión inglesa vigente confronta `edf34e5`, que enmienda admisión post-stream, integridad de canon, huella documental por bytes del cuerpo original, contrato de transporte declarado, retención por eje, réplica local, cápsula exportable, una sola pestaña escritora y declaración de capacidades sin fingir.
 

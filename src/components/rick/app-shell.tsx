@@ -766,7 +766,7 @@ export function RickApp() {
         <aside className="hidden w-60 shrink-0 flex-col border-r border-line lg:flex">
           <div className="px-4 pt-5 pb-3">
             <p className="font-display text-xl tracking-tight">Rick App</p>
-            <p className="mt-1 text-xs text-muted">v9 · freeze 2026-09-08</p>
+            <p className="mt-1 text-xs text-muted">v9 · freeze 2026-12-24</p>
           </div>
           <nav className="flex flex-col gap-1 px-2">
             {NAV.map((item) => (
